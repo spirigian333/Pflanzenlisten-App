@@ -1,0 +1,105 @@
+// Lokaler Server: holt die iGarten-Daten (kein CORS beim Original), speichert sie
+// nur auf diesem Computer im Ordner .cache und liefert sie an die App aus.
+// Die Daten werden NICHT weiterverbreitet und gehören nicht ins Git-Repository.
+import express from 'express'
+import { mkdir, readFile, writeFile, stat } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const CACHE_DIR = path.join(ROOT, '.cache', 'igarten')
+const IGARTEN_BASE = 'https://app.igarten.ch/static/fixtures/'
+const ERLAUBT = new Set(['daten_de.json', 'codes_de.json'])
+const MAX_ALTER_MS = 7 * 24 * 60 * 60 * 1000 // höchstens einmal pro Woche neu laden
+const PORT = Number(process.env.PORT ?? 5174)
+
+interface Meta {
+  etag?: string
+  lastModified?: string
+  geholt: string // ISO-Datum des letzten erfolgreichen Abrufs
+}
+
+async function leseMeta(datei: string): Promise<Meta | null> {
+  try {
+    return JSON.parse(await readFile(path.join(CACHE_DIR, datei + '.meta.json'), 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+/** Liefert den Pfad zur lokalen Kopie und lädt bei Bedarf (älter als 7 Tage) neu. */
+export async function holeIgarten(datei: string, erzwingen = false): Promise<{ pfad: string; meta: Meta }> {
+  await mkdir(CACHE_DIR, { recursive: true })
+  const pfad = path.join(CACHE_DIR, datei)
+  const meta = await leseMeta(datei)
+  const vorhanden = existsSync(pfad) && meta
+  if (vorhanden && !erzwingen && Date.now() - Date.parse(meta.geholt) < MAX_ALTER_MS) {
+    return { pfad, meta }
+  }
+  const headers: Record<string, string> = { 'User-Agent': 'Pflanzenliste (lokale Lern-App)' }
+  if (vorhanden && meta.etag) headers['If-None-Match'] = meta.etag
+  try {
+    const res = await fetch(IGARTEN_BASE + datei, { headers })
+    if (res.status === 304 && vorhanden) {
+      const neu = { ...meta, geholt: new Date().toISOString() }
+      await writeFile(pfad + '.meta.json', JSON.stringify(neu))
+      return { pfad, meta: neu }
+    }
+    if (!res.ok) throw new Error(`iGarten antwortet mit ${res.status}`)
+    const text = await res.text()
+    JSON.parse(text) // nur gültiges JSON speichern
+    const neu: Meta = {
+      etag: res.headers.get('etag') ?? undefined,
+      lastModified: res.headers.get('last-modified') ?? undefined,
+      geholt: new Date().toISOString(),
+    }
+    await writeFile(pfad, text)
+    await writeFile(pfad + '.meta.json', JSON.stringify(neu))
+    return { pfad, meta: neu }
+  } catch (err) {
+    if (vorhanden) {
+      console.warn(`iGarten nicht erreichbar, verwende lokale Kopie: ${(err as Error).message}`)
+      return { pfad, meta }
+    }
+    throw err
+  }
+}
+
+const app = express()
+
+app.get('/api/igarten/:datei', async (req, res) => {
+  const datei = req.params.datei
+  if (!ERLAUBT.has(datei)) {
+    res.status(404).json({ fehler: 'Unbekannte Datei' })
+    return
+  }
+  try {
+    const { pfad, meta } = await holeIgarten(datei, req.query.neu === '1')
+    res.setHeader('X-Igarten-Stand', meta.geholt)
+    if (meta.lastModified) res.setHeader('X-Igarten-Last-Modified', meta.lastModified)
+    res.type('application/json').sendFile(pfad, { dotfiles: 'allow' })
+  } catch (err) {
+    res.status(502).json({ fehler: `iGarten-Daten konnten nicht geladen werden: ${(err as Error).message}` })
+  }
+})
+
+app.get('/api/status', async (_req, res) => {
+  const meta = await leseMeta('daten_de.json')
+  let groesse = 0
+  try {
+    groesse = (await stat(path.join(CACHE_DIR, 'daten_de.json'))).size
+  } catch {}
+  res.json({ igarten: meta ? { ...meta, groesse } : null })
+})
+
+if (process.argv.includes('--static')) {
+  const dist = path.join(ROOT, 'dist')
+  app.use(express.static(dist))
+  app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')))
+}
+
+app.listen(PORT, () => {
+  const url = process.argv.includes('--static') ? `http://localhost:${PORT}` : 'http://localhost:5173'
+  console.log(`Pflanzenliste läuft: ${url}`)
+})

@@ -1,0 +1,54 @@
+# Pflanzenliste
+
+Web-App, mit der du für ein Bepflanzungsprojekt eine vollständige, druckbare Pflanzenliste erstellst:
+Pflanzen aus dem iGarten-Katalog suchen, Fläche oder Stückzahl erfassen, Qualität, Lieferant und Preis eintragen,
+und die Liste als Excel-Datei mit echten Formeln und farbigem Blütenkalender exportieren.
+
+Gedacht für Lernende Zeichner/innen EFZ Landschaftsarchitektur und Landschaftsgärtner/innen.
+
+## Starten
+
+Voraussetzung: [Node.js](https://nodejs.org) 20 oder neuer.
+
+```bash
+npm install
+npm run dev
+```
+
+Dann im Browser <http://localhost:5173> öffnen. Beim ersten Start lädt der lokale Server die iGarten-Daten
+(ca. 13 MB) und speichert sie im Ordner `.cache/` auf deinem Computer. Danach wird höchstens einmal pro Woche neu geladen.
+
+## Was die App kann (Stand MVP)
+
+- **Projekte** anlegen (Name, Ort, Bearbeiter/in, Datum), lokal im Browser speichern, als `.json` sichern und importieren
+- **Suche** über botanische und deutsche Namen und Synonyme (z. B. «Sorbus aria» findet *Aria edulis*), mit Tippfehler-Toleranz
+- **Filter**: Stauden, Gehölze, Gräser, Zwiebeln, Wasserpflanzen, Licht, Feuchtigkeit, Lebensbereich, Blütezeit, Farbe, max. Höhe,
+  einheimisch, ohne giftige; invasive Neophyten sind standardmässig ausgeblendet
+- **Liste** mit Gruppen (Bäume, Sträucher/Hecke, Leitstauden, Begleitstauden, Bodendecker, Gräser, Zwiebeln, Wasser-/Uferpflanzen, Wiese)
+  und Bereich/Beet; Menge als «Fläche × Stk/m²» (Stk/m² aus dem iGarten-Pflanzabstand) oder als Stückzahl
+- **Preise** manuell mit Qualität und Lieferant, Rabatt global und pro Lieferant, MwSt. (Standard 8.1 %)
+- **Kürzel** automatisch und eindeutig («Ac ca», auf Wunsch «Ac»)
+- **Blütenkalender** in Blütenfarbe, Laubzeit hellgrün; Farbe pro Pflanze anpassbar
+- **Excel-Export** nach Vorlage: Formeln für Stück, Rabatt, Netto, Total, Summe und MwSt., Eingabezellen (gelb) für Rabatt und MwSt.,
+  Blatt «Legende» mit Qualitätskürzeln und Farben, A3 quer, Titelzeile wiederholt, Kopf- und Fusszeile
+- **CSV-Export** mit Kürzel, Name, Pflanzabstand und Stückzahl für Vectorworks/CAD
+
+Geplant: Standort-Assistent, Farbkonzept, Preisabfrage Roth Pflanzen AG, Import von Preislisten und Whitelist,
+Plausibilitätsprüfung, PDF.
+
+## Daten und Rechtliches
+
+- Pflanzendaten: [iGarten](https://www.igarten.ch). Die Daten werden nur zur Laufzeit geladen und lokal zwischengespeichert,
+  nicht weitergegeben und nicht in dieses Repository übernommen (`.cache/` ist in `.gitignore`). Bilder werden nur verlinkt.
+- Das Projekt ist für den privaten und schulischen Gebrauch gedacht.
+
+## Entwicklung
+
+```bash
+npm test          # Einheitstests (Berechnung, iGarten-Decodierung, Excel-Formeln)
+npm run typecheck
+npm start         # gebaute Version auf http://localhost:5174
+```
+
+Aufbau: `src/lib` enthält die Logik (Decodierung, Berechnung, Kürzel, Excel, CSV), `src/components` die Oberfläche,
+`server/index.ts` den kleinen lokalen Server (Proxy und Cache für iGarten).
