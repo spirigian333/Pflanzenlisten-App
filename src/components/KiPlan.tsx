@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type MiniSearch from 'minisearch'
 import type { Pflanze } from '../lib/igarten'
-import { baueNamenIndex, bildVorbereiten, kiPlanVorschlag, kiStatus, standortText, TREFFER_TEXT, zuordnen, type KiAntwort, type KiPflanze, type Zuordnung } from '../lib/ki'
+import { antwortLesen, baueNamenIndex, bildVorbereiten, kiPlanVorschlag, kiStatus, standortText, TREFFER_TEXT, universalPrompt, zuordnen, type KiAntwort, type KiPflanze, type Zuordnung } from '../lib/ki'
 import { GRUPPEN, type Gruppe, type Projekt } from '../lib/model'
 
 interface Zeile {
@@ -48,6 +48,15 @@ export default function KiPlan({
   const [hinweis, setHinweis] = useState('')
   const [mitStandort, setMitStandort] = useState(true)
   const [laeuft, setLaeuft] = useState(false)
+  const [modus, setModus] = useState<'kopieren' | 'api'>(() => {
+    try {
+      return localStorage.getItem('ki-modus') === 'api' ? 'api' : 'kopieren'
+    } catch {
+      return 'kopieren'
+    }
+  })
+  const [kiText, setKiText] = useState('')
+  const [kopiert, setKopiert] = useState('')
   const [fehler, setFehler] = useState('')
   const [antwort, setAntwort] = useState<KiAntwort>()
   const [zeilen, setZeilen] = useState<Zeile[]>([])
@@ -89,6 +98,53 @@ export default function KiPlan({
     return () => window.removeEventListener('paste', f)
   }, [])
 
+  const vorhanden = () => projekt.positionen.map((p) => pflanzen.get(p.plantId)?.vollname).filter((n): n is string => !!n)
+  const prompt = universalPrompt({ hinweis, standort: mitStandort ? standort : undefined, vorhanden: vorhanden() })
+
+  function waehleModus(m: 'kopieren' | 'api') {
+    setModus(m)
+    setFehler('')
+    try {
+      localStorage.setItem('ki-modus', m)
+    } catch {
+      // egal
+    }
+  }
+
+  function zeigen(a: KiAntwort) {
+    setAntwort(a)
+    setMeldung('')
+    setZeilen(
+      a.pflanzen.map((v) => {
+        const z = zuordnen(v, namen, index, pflanzen)
+        return { v, z, wahl: z.pflanze?.id, gruppe: v.gruppe, an: !!z.pflanze && !imProjekt.has(z.pflanze.id) }
+      }),
+    )
+  }
+
+  async function kopieren(was: 'prompt' | 'bild') {
+    try {
+      if (was === 'prompt') await navigator.clipboard.writeText(prompt)
+      else {
+        const blob = await (await fetch(bild!.vorschau)).blob()
+        await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })])
+      }
+      setKopiert(was === 'prompt' ? 'Prompt kopiert' : 'Bild kopiert')
+    } catch {
+      setKopiert(was === 'prompt' ? 'Kopieren ging nicht, bitte den Text markieren und mit Ctrl+C kopieren' : 'Bild kopieren ging nicht, bitte die Bilddatei in der KI hochladen')
+    }
+    setTimeout(() => setKopiert(''), 4000)
+  }
+
+  function einlesen() {
+    setFehler('')
+    try {
+      zeigen(antwortLesen(kiText))
+    } catch (e) {
+      setFehler((e as Error).message)
+    }
+  }
+
   async function senden() {
     if (!bild) return
     setLaeuft(true)
@@ -102,17 +158,11 @@ export default function KiPlan({
           mediaType: bild.mediaType,
           hinweis,
           standort: mitStandort ? standort : undefined,
-          vorhanden: projekt.positionen.map((p) => pflanzen.get(p.plantId)?.vollname).filter((n): n is string => !!n),
+          vorhanden: vorhanden(),
         },
         abbruch.current.signal,
       )
-      setAntwort(a)
-      setZeilen(
-        a.pflanzen.map((v) => {
-          const z = zuordnen(v, namen, index, pflanzen)
-          return { v, z, wahl: z.pflanze?.id, gruppe: v.gruppe, an: !!z.pflanze && !imProjekt.has(z.pflanze.id) }
-        }),
-      )
+      zeigen(a)
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setFehler((e as Error).message)
     } finally {
@@ -139,10 +189,19 @@ export default function KiPlan({
     <section className="space-y-3 rounded border border-stone-200 bg-white p-3 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="font-semibold">KI-Vorschlag aus Plan</h3>
-        <span className="text-xs text-stone-500">Das Bild wird zur Auswertung an Claude (Anthropic) geschickt.</span>
+        
       </div>
 
-      {status && !status.aktiv && (
+      <div className="flex flex-wrap gap-1 text-xs">
+        <button className={`rounded px-2 py-1 ${modus === 'kopieren' ? 'bg-emerald-700 text-white' : 'bg-stone-100 hover:bg-stone-200'}`} onClick={() => waehleModus('kopieren')}>
+          Mit beliebiger KI (kostenlos, Kopieren und Einfügen)
+        </button>
+        <button className={`rounded px-2 py-1 ${modus === 'api' ? 'bg-emerald-700 text-white' : 'bg-stone-100 hover:bg-stone-200'}`} onClick={() => waehleModus('api')}>
+          Direkt per Claude API (eigener Schlüssel)
+        </button>
+      </div>
+
+      {modus === 'api' && status && !status.aktiv && (
         <div className="rounded bg-amber-50 p-2 text-xs text-amber-900">
           <p className="font-medium">Noch kein API-Schlüssel eingerichtet.</p>
           <ol className="mt-1 list-decimal space-y-0.5 pl-4">
@@ -159,33 +218,41 @@ export default function KiPlan({
       )}
 
       <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <div
-          className="flex min-h-40 cursor-pointer flex-col items-center justify-center rounded border-2 border-dashed border-stone-300 bg-stone-50 p-2 text-center text-xs text-stone-600 hover:border-emerald-600"
-          onClick={() => dateiFeld.current?.click()}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault()
-            laden(e.dataTransfer.files[0])
-          }}
-        >
-          {bild ? (
-            <>
-              <img src={bild.vorschau} alt="Plan" className="max-h-64 max-w-full object-contain" />
-              <span className="mt-1">
-                {bild.breite} × {bild.hoehe} px, klicken für ein anderes Bild
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="font-medium">Screenshot hier hineinziehen, klicken oder mit Ctrl+V einfügen</span>
-              <span>Pflanzplan mit Legende, Situationsplan oder Skizze</span>
-            </>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-medium">{modus === 'kopieren' ? '1. Plan (freiwillig, zum Kopieren und als Vorschau)' : '1. Plan'}</span>
+          <div
+            className="flex min-h-40 flex-1 cursor-pointer flex-col items-center justify-center rounded border-2 border-dashed border-stone-300 bg-stone-50 p-2 text-center text-xs text-stone-600 hover:border-emerald-600"
+            onClick={() => dateiFeld.current?.click()}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault()
+              laden(e.dataTransfer.files[0])
+            }}
+          >
+            {bild ? (
+              <>
+                <img src={bild.vorschau} alt="Plan" className="max-h-64 max-w-full object-contain" />
+                <span className="mt-1">
+                  {bild.breite} × {bild.hoehe} px, klicken für ein anderes Bild
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="font-medium">Screenshot hier hineinziehen, klicken oder mit Ctrl+V einfügen</span>
+                <span>Pflanzplan mit Legende, Situationsplan oder Skizze</span>
+              </>
+            )}
+            <input ref={dateiFeld} type="file" accept="image/*" className="hidden" onChange={(e) => laden(e.target.files?.[0])} />
+          </div>
+          {modus === 'kopieren' && bild && (
+            <button className="knopf self-start text-xs" onClick={() => kopieren('bild')}>
+              Bild kopieren
+            </button>
           )}
-          <input ref={dateiFeld} type="file" accept="image/*" className="hidden" onChange={(e) => laden(e.target.files?.[0])} />
         </div>
         <div className="flex flex-col gap-2 text-xs">
           <label className="flex flex-1 flex-col">
-            Zusatzinfos (freiwillig)
+            {modus === 'kopieren' ? '2. Zusatzinfos (freiwillig, kommen in den Prompt)' : '2. Zusatzinfos (freiwillig)'}
             <textarea
               className="feld min-h-24 flex-1"
               placeholder="z. B. Massstab 1:100, sonnig und trocken, Farben blau-weiss, nur einheimische Pflanzen, nur das Beet oben links"
@@ -199,20 +266,58 @@ export default function KiPlan({
               Standort aus dem Assistenten mitschicken ({standort})
             </label>
           )}
-          <div className="flex items-center gap-2">
-            <button className="knopf-primaer" disabled={!bild || laeuft || !status?.aktiv} onClick={senden}>
-              {laeuft ? 'Plan wird ausgewertet …' : 'Vorschlag erstellen'}
-            </button>
-            {laeuft && (
-              <button className="knopf" onClick={() => abbruch.current?.abort()}>
-                Abbrechen
-              </button>
-            )}
-          </div>
-          {laeuft && <p className="text-stone-500">Das dauert meist 20 bis 90 Sekunden.</p>}
-          {fehler && <p className="rounded bg-red-50 p-1.5 text-red-800">{fehler}</p>}
+          {modus === 'api' && (
+            <>
+              <span className="text-stone-500">Das Bild wird zur Auswertung an Claude (Anthropic) geschickt, das kostet pro Plan einige Rappen.</span>
+              <div className="flex items-center gap-2">
+                <button className="knopf-primaer" disabled={!bild || laeuft || !status?.aktiv} onClick={senden}>
+                  {laeuft ? 'Plan wird ausgewertet …' : 'Vorschlag erstellen'}
+                </button>
+                {laeuft && (
+                  <button className="knopf" onClick={() => abbruch.current?.abort()}>
+                    Abbrechen
+                  </button>
+                )}
+              </div>
+              {laeuft && <p className="text-stone-500">Das dauert meist 20 bis 90 Sekunden.</p>}
+            </>
+          )}
         </div>
       </div>
+
+      {modus === 'kopieren' && (
+        <div className="grid gap-3 text-xs md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <span className="font-medium">3. Prompt kopieren und zusammen mit dem Bild in eine KI geben</span>
+              <button className="knopf-primaer ml-auto whitespace-nowrap py-0.5" onClick={() => kopieren('prompt')}>
+                Prompt kopieren
+              </button>
+            </div>
+            <textarea className="feld h-40 font-mono text-[11px]" readOnly value={prompt} onFocus={(e) => e.target.select()} />
+            <span className="text-stone-500">
+              Funktioniert mit KIs, die Bilder lesen können, z. B. Claude, ChatGPT, Gemini oder Copilot. Neuen Chat öffnen, Bild hochladen oder einfügen, Prompt einfügen, senden.
+            </span>
+            {kopiert && <span className="text-emerald-800">{kopiert}</span>}
+          </div>
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <span className="font-medium">4. Antwort der KI hier einfügen</span>
+              <button className="knopf-primaer ml-auto whitespace-nowrap py-0.5" disabled={!kiText.trim()} onClick={einlesen}>
+                Antwort einlesen
+              </button>
+            </div>
+            <textarea
+              className="feld h-40 font-mono text-[11px]"
+              placeholder="Ganze Antwort kopieren (am besten mit dem Kopieren-Knopf des Codeblocks) und hier einfügen"
+              value={kiText}
+              onChange={(e) => setKiText(e.target.value)}
+            />
+          </div>
+        </div>
+      )}
+
+      {fehler && <p className="rounded bg-red-50 p-1.5 text-xs text-red-800">{fehler}</p>}
 
       {antwort && (
         <div className="space-y-2">
@@ -309,10 +414,13 @@ export default function KiPlan({
               {angewaehlt} angewählte übernehmen
             </button>
             {meldung && <span className="text-emerald-800">{meldung}</span>}
-            <span className="ml-auto text-stone-500">
-              {antwort.modell}
-              {antwort.kostenUSD !== undefined && `, Kosten etwa ${antwort.kostenUSD < 0.01 ? 'unter USD 0.01' : `USD ${antwort.kostenUSD.toFixed(2)}`}`} ({antwort.token.eingabe.toLocaleString('de-CH')} + {antwort.token.ausgabe.toLocaleString('de-CH')} Token)
-            </span>
+            {antwort.modell && antwort.token && (
+              <span className="ml-auto text-stone-500">
+                {antwort.modell}
+                {antwort.kostenUSD !== undefined && `, Kosten etwa ${antwort.kostenUSD < 0.01 ? 'unter USD 0.01' : `USD ${antwort.kostenUSD.toFixed(2)}`}`} ({antwort.token.eingabe.toLocaleString('de-CH')} +{' '}
+                {antwort.token.ausgabe.toLocaleString('de-CH')} Token)
+              </span>
+            )}
           </div>
         </div>
       )}

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type Anthropic from '@anthropic-ai/sdk'
 import { decodePflanze } from '../src/lib/igarten'
-import { baueNamenIndex, normName, zuordnen } from '../src/lib/ki'
+import { antwortLesen, baueNamenIndex, gruppeAusText, normName, universalPrompt, zuordnen } from '../src/lib/ki'
 import { baueIndex } from '../src/lib/suche'
 import { kosten, KiFehler, planVorschlag, setzeClient } from '../server/ki'
 import { ROH } from './fixtures'
@@ -64,5 +64,32 @@ describe('KI-Vorschlag: Server', () => {
   it('kennt die Preise', () => {
     expect(kosten('claude-opus-5-5', 1e6, 0)).toBe(4)
     expect(kosten('unbekannt', 1, 1)).toBeUndefined()
+  })
+})
+
+describe('KI-Vorschlag: beliebige KI per Kopieren und Einfügen', () => {
+  it('Prompt enthält Anleitung, Zusatzinfos, Gruppen und Format', () => {
+    const t = universalPrompt({ hinweis: 'Massstab 1:200', standort: 'Licht: sonnig', vorhanden: ['Acer campestre'] })
+    expect(t).toContain('Massstab 1:200')
+    expect(t).toContain('Licht: sonnig')
+    expect(t).toContain('"Zwiebelpflanzen"')
+    expect(t).toContain('```json')
+  })
+  it('liest JSON im Codeblock mit Text drumherum', () => {
+    const roh = 'Hier ist die Liste:\n```json\n{"planBeschreibung":"Beet","massstab":"1:100","pflanzen":[{"botanisch":"Sorbus aria","deutsch":"Mehlbeere","gruppe":"Bäume","quelle":"im Plan","kuerzel":"Sa","bereich":null,"stueck":1,"stkProM2":null,"flaecheM2":null,"begruendung":"Legende"}],"hinweise":["unscharf"]}\n```\nViel Erfolg!'
+    const a = antwortLesen(roh)
+    expect(a.pflanzen[0]).toMatchObject({ botanisch: 'Sorbus aria', gruppe: 'Bäume', quelle: 'im Plan', stueck: 1 })
+    expect(a.hinweise).toEqual(['unscharf'])
+  })
+  it('verträgt typografische Anführungszeichen, Kommas am Ende, Zahlen als Text und freie Gruppen', () => {
+    const roh = '{ “pflanzen”: [ { “botanisch”: “Nepeta x faassenii”, “gruppe”: “Staude (Begleiter)”, “flaecheM2”: “6,5 m²”, “stkProM2”: “7”, }, ], }'
+    const p = antwortLesen(roh).pflanzen[0]
+    expect(p).toMatchObject({ flaecheM2: 6.5, stkProM2: 7, gruppe: 'Begleitstauden', quelle: 'Vorschlag' })
+    expect(gruppeAusText('Gräser')).toBe('Gräser')
+    expect(gruppeAusText('Strauch')).toBe('Sträucher/Hecke')
+  })
+  it('meldet unbrauchbare Antworten', () => {
+    expect(() => antwortLesen('Ich kann das Bild leider nicht sehen.')).toThrow(/kein gültiges JSON/)
+    expect(() => antwortLesen('{"pflanzen": []}')).toThrow(/keine Pflanzen/)
   })
 })

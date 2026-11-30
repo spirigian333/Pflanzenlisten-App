@@ -1,7 +1,7 @@
 // KI-Vorschlag aus Plan-Screenshot: Typen, Zuordnung zu iGarten-Pflanzen und Bildaufbereitung.
 import type MiniSearch from 'minisearch'
 import { FEUCHTE, LICHT, type Pflanze } from './igarten'
-import type { Gruppe, Standort } from './model'
+import { GRUPPEN, type Gruppe, type Standort } from './model'
 
 export interface KiPflanze {
   botanisch: string
@@ -21,9 +21,9 @@ export interface KiAntwort {
   massstab: string | null
   pflanzen: KiPflanze[]
   hinweise: string[]
-  modell: string
+  modell?: string // nur bei der API
   kostenUSD?: number
-  token: { eingabe: number; ausgabe: number }
+  token?: { eingabe: number; ausgabe: number }
 }
 
 /** Wie sicher die Zuordnung zu iGarten ist. */
@@ -175,4 +175,134 @@ export async function kiPlanVorschlag(body: { bild: string; mediaType: string; h
   const j = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error(j.fehler ?? `Fehler ${r.status}`)
   return j
+}
+
+// ---------- Anleitung und Prompt (für die API und für «beliebige KI» per Copy & Paste) ----------
+
+export const ANLEITUNG = `Du hilfst einer Lernenden Zeichnerin/einem Lernenden Zeichner EFZ Landschaftsarchitektur in der Schweiz, aus einem Plan eine Pflanzenliste zu erstellen.
+Schreibe auf Deutsch (Schweiz) und verwende «ss» statt «ß».
+
+Vorgehen:
+1. Lies den Plan genau: Legende, Pflanzenliste, Kürzel, Beschriftungen, Massstab, Masse, Beetformen.
+2. Stehen Pflanzen im Plan (Legende, Kürzel, Beschriftung), übernimm sie mit quelle «im Plan». Löse Kürzel über die Legende auf. Erfinde keine Pflanzen, die nicht dastehen. Übernimm Stückzahlen und Stk/m², wenn sie angegeben sind.
+3. Sind keine oder nur unvollständige Pflanzen angegeben (z. B. Situationsplan, Skizze, leere Beete), schlage eine passende Bepflanzung vor (quelle «Vorschlag»): für das Schweizer Mittelland, im Schweizer Baumschul- und Staudenhandel erhältlich, keine invasiven Neophyten. Für eine Staudenpflanzung typischerweise 2–4 Leitstauden, 4–8 Begleitstauden, 1–3 Bodendecker, 1–3 Gräser und bei Bedarf Zwiebelpflanzen.
+4. Schätze Flächen in m² aus Massstab oder Massen, wenn möglich, und sag in den Hinweisen, wie du gerechnet hast.
+5. Verwende gültige botanische Namen (Gattung Art 'Sorte'). Keine Handelsnamen mit ® oder ™.
+6. Schreibe in die Hinweise, was unleserlich oder unsicher war.`
+
+export function anfrageText(a: { hinweis?: string; standort?: string; vorhanden?: string[] }): string {
+  return [
+    'Erstelle aus diesem Plan einen Vorschlag für die Pflanzenliste.',
+    a.hinweis?.trim() ? `Zusatzinfos der Benutzerin/des Benutzers:\n${a.hinweis.trim()}` : '',
+    a.standort ? `Standort laut Projekt: ${a.standort}` : '',
+    a.vorhanden?.length ? `Bereits in der Pflanzenliste (nicht nochmals vorschlagen, ausser sie stehen im Plan): ${a.vorhanden.join(', ')}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+const BEISPIEL = {
+  planBeschreibung: 'Pflanzplan eines Staudenbeets, Massstab 1:100',
+  massstab: '1:100',
+  pflanzen: [
+    { botanisch: "Salvia nemorosa 'Caradonna'", deutsch: 'Steppen-Salbei', gruppe: 'Begleitstauden', quelle: 'im Plan', kuerzel: 'Sn', bereich: 'Beet 1', stueck: null, stkProM2: 7, flaecheM2: 6.5, begruendung: 'Legende Nr. 3' },
+    { botanisch: 'Acer campestre', deutsch: 'Feld-Ahorn', gruppe: 'Bäume', quelle: 'Vorschlag', kuerzel: null, bereich: null, stueck: 1, stkProM2: null, flaecheM2: null, begruendung: 'Einheimischer Kleinbaum für Schatten' },
+  ],
+  hinweise: ['Kürzel unten links schlecht lesbar'],
+}
+
+/** Prompt für eine beliebige KI mit Bildverständnis (Claude, ChatGPT, Gemini …). */
+export function universalPrompt(a: { hinweis?: string; standort?: string; vorhanden?: string[] }): string {
+  return `${ANLEITUNG}
+
+Im Anhang ist ein Plan als Bild. ${anfrageText(a)}
+
+ANTWORTFORMAT (wichtig, wird von einer App eingelesen):
+Antworte mit genau einem JSON-Codeblock (\`\`\`json … \`\`\`) nach diesem Muster:
+${JSON.stringify(BEISPIEL, null, 2)}
+
+Regeln für das JSON:
+- "gruppe" ist genau einer dieser Werte: ${GRUPPEN.map((g) => `"${g}"`).join(', ')}
+- "quelle" ist "im Plan" oder "Vorschlag"
+- Zahlen ohne Einheit und mit Punkt (6.5, nicht "6,5 m²"); unbekannt = null
+- "kuerzel", "bereich", "stueck", "stkProM2", "flaecheM2" dürfen null sein
+- eine Zeile pro Pflanze, keine Kommentare im JSON`
+}
+
+// ---------- Antwort einer beliebigen KI einlesen ----------
+
+function zahl(x: unknown): number | null {
+  if (typeof x === 'number') return Number.isFinite(x) ? x : null
+  if (typeof x !== 'string') return null
+  const m = x.replace(/\u2019/g, '').replace(/(\d)'(\d)/g, '$1$2').match(/-?\d+(?:[.,]\d+)?/)
+  return m ? Number(m[0].replace(',', '.')) : null
+}
+const text = (x: unknown) => (typeof x === 'string' ? x.trim() : x == null ? '' : String(x))
+const textOderNull = (x: unknown) => text(x) || null
+
+/** Gruppe aus freiem Text bestimmen (die KI hält sich nicht immer an die Werte). */
+export function gruppeAusText(x: unknown): Gruppe {
+  const t = text(x).toLowerCase()
+  const genau = GRUPPEN.find((g) => g.toLowerCase() === t)
+  if (genau) return genau
+  if (/baum|bäume/.test(t)) return 'Bäume'
+  if (/strauch|sträucher|hecke|gehölz/.test(t)) return 'Sträucher/Hecke'
+  if (/begleit/.test(t)) return 'Begleitstauden'
+  if (/leit/.test(t)) return 'Leitstauden'
+  if (/boden/.test(t)) return 'Bodendecker'
+  if (/gras|gräser/.test(t)) return 'Gräser'
+  if (/zwiebel|knolle|geophyt/.test(t)) return 'Zwiebelpflanzen'
+  if (/wasser|ufer|sumpf/.test(t)) return 'Wasser-/Uferpflanzen'
+  if (/wiese|saat|ansaat/.test(t)) return 'Wiese (Initialpflanzung)'
+  return 'Begleitstauden'
+}
+
+/** JSON-Text aus einer KI-Antwort herauslösen (Codeblock, Text drumherum, typografische Anführungszeichen, Kommas am Ende). */
+function jsonAusText(roh: string): unknown {
+  const kandidaten: string[] = []
+  for (const m of roh.matchAll(/```(?:json|JSON)?\s*([\s\S]*?)```/g)) kandidaten.push(m[1])
+  const a = roh.indexOf('{')
+  const b = roh.lastIndexOf('}')
+  if (a >= 0 && b > a) kandidaten.push(roh.slice(a, b + 1))
+  const a2 = roh.indexOf('[')
+  const b2 = roh.lastIndexOf(']')
+  if (a2 >= 0 && b2 > a2) kandidaten.push(roh.slice(a2, b2 + 1))
+  for (const k of kandidaten) {
+    for (const v of [k, k.replace(/[“”„]/g, '"').replace(/,\s*([}\]])/g, '$1')]) {
+      try {
+        return JSON.parse(v)
+      } catch {
+        // nächster Versuch
+      }
+    }
+  }
+  throw new Error('In der Antwort wurde kein gültiges JSON gefunden. Bitte die ganze Antwort der KI kopieren (mit dem Codeblock).')
+}
+
+/** Antwort einer beliebigen KI in das Format der App bringen. */
+export function antwortLesen(roh: string): KiAntwort {
+  const j = jsonAusText(roh) as any
+  const liste: any[] = Array.isArray(j) ? j : Array.isArray(j?.pflanzen) ? j.pflanzen : Array.isArray(j?.plants) ? j.plants : []
+  const pflanzen: KiPflanze[] = liste
+    .filter((p) => p && typeof p === 'object')
+    .map((p) => ({
+      botanisch: text(p.botanisch ?? p.botanischerName ?? p.name ?? p.botanical),
+      deutsch: text(p.deutsch ?? p.deutscherName ?? p.german),
+      gruppe: gruppeAusText(p.gruppe ?? p.group),
+      quelle: (/vorschlag|suggest/i.test(text(p.quelle)) || !text(p.quelle) ? 'Vorschlag' : 'im Plan') as KiPflanze['quelle'],
+      kuerzel: textOderNull(p.kuerzel ?? p.kürzel),
+      bereich: textOderNull(p.bereich ?? p.beet),
+      stueck: zahl(p.stueck ?? p.stück ?? p.anzahl),
+      stkProM2: zahl(p.stkProM2 ?? p.stk_m2 ?? p['stk/m2']),
+      flaecheM2: zahl(p.flaecheM2 ?? p.flächeM2 ?? p.flaeche ?? p.fläche),
+      begruendung: text(p.begruendung ?? p.begründung ?? p.grund),
+    }))
+    .filter((p) => p.botanisch || p.deutsch)
+  if (!pflanzen.length) throw new Error('Die Antwort enthält keine Pflanzen. Ist es die Antwort auf den Prompt aus der App?')
+  return {
+    planBeschreibung: text(j?.planBeschreibung),
+    massstab: textOderNull(j?.massstab),
+    pflanzen,
+    hinweise: Array.isArray(j?.hinweise) ? j.hinweise.map(text).filter(Boolean) : [],
+  }
 }

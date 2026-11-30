@@ -47,16 +47,21 @@ Dann im Browser <http://localhost:5173> öffnen. Beim ersten Start lädt der lok
 - **Excel-Export** nach Vorlage: Formeln für Stück, Rabatt, Netto, Total, Summe und MwSt., Eingabezellen (gelb) für Rabatt und MwSt.,
   Blatt «Legende» mit Qualitätskürzeln und Farben, A3 quer, Titelzeile wiederholt, Kopf- und Fusszeile
 - **CSV-Export** mit Kürzel, Name, Pflanzabstand und Stückzahl für Vectorworks/CAD
-- **KI-Vorschlag aus Plan** (Knopf «KI aus Plan»): Screenshot eines Plans hineinziehen oder mit Ctrl+V einfügen. Claude liest Legende,
-  Kürzel, Massstab und Flächen oder schlägt bei einer Skizze eine Bepflanzung vor. Die Vorschläge werden iGarten-Pflanzen zugeordnet
-  (Sorte, Synonym, Art, deutscher Name) und lassen sich einzeln oder alle auf einmal übernehmen. Braucht einen eigenen API-Schlüssel, siehe unten.
+- **KI-Vorschlag aus Plan** (Knopf «KI aus Plan»): Die App erzeugt einen Prompt (mit deinen Zusatzinfos und dem Standort), den du
+  zusammen mit dem Plan-Screenshot in eine beliebige KI mit Bildverständnis gibst (Claude, ChatGPT, Gemini, Copilot …). Die Antwort
+  (JSON-Codeblock) fügst du wieder in die App ein. Die Vorschläge werden iGarten-Pflanzen zugeordnet (Sorte, Synonym, Art, deutscher
+  Name) und lassen sich einzeln oder alle auf einmal übernehmen. Kostenlos, kein Schlüssel nötig. Optional geht es auch direkt über
+  die Claude API mit eigenem Schlüssel (siehe unten).
 
 ## Start ohne Terminal (Windows)
 
 Einmal `Desktop-Verknuepfung erstellen.bat` doppelklicken. Danach startet die Verknüpfung «Pflanzenliste» auf dem Desktop
 die App: Sie holt Aktualisierungen von GitHub, installiert bei Bedarf Pakete, baut die App und öffnet http://localhost:5174.
 
-## KI-Vorschlag einrichten (API-Schlüssel)
+## KI-Vorschlag direkt per API (optional)
+
+Nur nötig, wenn du den Weg über Kopieren und Einfügen nicht willst.
+
 
 1. Auf [console.anthropic.com](https://console.anthropic.com) ein Konto erstellen, unter «Billing» Guthaben laden
    (die API wird separat vom Claude-Abo nach Verbrauch abgerechnet) und unter «API Keys» einen Schlüssel erstellen.

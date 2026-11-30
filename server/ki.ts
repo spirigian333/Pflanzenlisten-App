@@ -4,6 +4,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
 import { z } from 'zod'
 import { GRUPPEN } from '../src/lib/model'
+import { ANLEITUNG, anfrageText } from '../src/lib/ki'
 
 export const KI_MODELL = process.env.KI_MODELL || 'claude-opus-5-5'
 const AUFWAND = (process.env.KI_AUFWAND || 'medium') as 'low' | 'medium' | 'high'
@@ -37,16 +38,7 @@ export const KiAntwortSchema = z.object({
 })
 export type KiAntwortRoh = z.infer<typeof KiAntwortSchema>
 
-const SYSTEM = `Du hilfst einer Lernenden Zeichnerin/einem Lernenden Zeichner EFZ Landschaftsarchitektur in der Schweiz, aus einem Plan eine Pflanzenliste zu erstellen.
-Schreibe auf Deutsch (Schweiz) und verwende «ss» statt «ß».
-
-Vorgehen:
-1. Lies den Plan genau: Legende, Pflanzenliste, Kürzel, Beschriftungen, Massstab, Masse, Beetformen.
-2. Stehen Pflanzen im Plan (Legende, Kürzel, Beschriftung), übernimm sie mit quelle «im Plan». Löse Kürzel über die Legende auf. Erfinde keine Pflanzen, die nicht dastehen. Übernimm Stückzahlen und Stk/m², wenn sie angegeben sind.
-3. Sind keine oder nur unvollständige Pflanzen angegeben (z. B. Situationsplan, Skizze, leere Beete), schlage eine passende Bepflanzung vor (quelle «Vorschlag»): für das Schweizer Mittelland, im Schweizer Baumschul- und Staudenhandel erhältlich, keine invasiven Neophyten. Für eine Staudenpflanzung typischerweise 2–4 Leitstauden, 4–8 Begleitstauden, 1–3 Bodendecker, 1–3 Gräser und bei Bedarf Zwiebelpflanzen.
-4. Schätze Flächen in m² aus Massstab oder Massen, wenn möglich, und sag in den Hinweisen, wie du gerechnet hast.
-5. Verwende gültige botanische Namen (Gattung Art 'Sorte'). Keine Handelsnamen mit ® oder ™.
-6. Schreibe in die Hinweise, was unleserlich oder unsicher war.`
+const SYSTEM = ANLEITUNG
 
 export interface KiAnfrage {
   bild: string // Base64 ohne Data-URL-Präfix
@@ -94,14 +86,7 @@ export function kosten(modell: string, eingabe: number, ausgabe: number): number
 
 export async function planVorschlag(a: KiAnfrage): Promise<KiErgebnis> {
   const c = holeClient()
-  const text = [
-    'Erstelle aus diesem Plan einen Vorschlag für die Pflanzenliste.',
-    a.hinweis?.trim() ? `Zusatzinfos der Benutzerin/des Benutzers:\n${a.hinweis.trim()}` : '',
-    a.standort ? `Standort laut Projekt: ${a.standort}` : '',
-    a.vorhanden?.length ? `Bereits in der Pflanzenliste (nicht nochmals vorschlagen, ausser sie stehen im Plan): ${a.vorhanden.join(', ')}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n\n')
+  const text = anfrageText(a)
 
   let antwort
   try {
