@@ -117,3 +117,29 @@ describe('Farbkonzept', () => {
     expect(bluehLuecken(pr, P)).toEqual([3, 4, 5, 10])
   })
 })
+
+describe('Bilder', () => {
+  it('wählt nach Bildtyp, eigener Wahl und Priorität', async () => {
+    const { waehleBild } = await import('../src/lib/igarten')
+    expect(nepeta.bilder.map((b) => b.typ)).toEqual(['bluete', 'habitus', 'blatt'])
+    expect(waehleBild(nepeta, 'habitus')?.datei).toBe('nf_habitus.png')
+    expect(waehleBild(nepeta, 'bluete')?.datei).toBe('nf_bluete.png')
+    expect(waehleBild(nepeta, 'rinde')?.datei).toBe('nf_habitus.png') // Ersatz: Habitus
+    expect(waehleBild(nepeta, 'habitus', 'nf_blatt.png')?.datei).toBe('nf_blatt.png')
+    expect(waehleBild(P.get(601)!, 'habitus')).toBeUndefined()
+  })
+  it('fügt im Excel eine Bildspalte ein', async () => {
+    const ExcelJS = (await import('exceljs')).default
+    const { excelBuffer } = await import('../src/lib/excel')
+    const pr = { ...neuesProjekt(), positionen: [pos()], bilder: { zeigen: true, typ: 'habitus' } }
+    // kleinstes gültiges PNG (1 × 1 px)
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC'), (c) => c.charCodeAt(0))
+    const buf = await excelBuffer(pr, P, new Map([['a', { daten: png, ext: 'png' as const }]]))
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(buf)
+    const ws = wb.getWorksheet('Pflanzenliste')!
+    expect(ws.getCell('AB4').value).toBe('Bild (iGarten)')
+    expect(ws.getImages().length).toBe(1)
+    expect(ws.getCell('K6').formula).toBe('ROUNDUP(I6*J6,0)') // Formeln unverändert
+  })
+})

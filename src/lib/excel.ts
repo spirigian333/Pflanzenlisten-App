@@ -50,7 +50,13 @@ function esc(s: string): string {
   return s.replace(/&/g, '&&')
 }
 
-export function erzeugeWorkbook(projekt: Projekt, pflanzen: Map<number, Pflanze>): ExcelJS.Workbook {
+/** Bilder für die Bildspalte, pro Position (id). */
+export type ExcelBilder = Map<string, { daten: ArrayBuffer | Uint8Array; ext: 'jpeg' | 'png' }>
+
+const BILD_SPALTE = 28 // AB, rechts vom Blütenkalender (die Formelspalten bleiben wie in der Vorlage)
+
+export function erzeugeWorkbook(projekt: Projekt, pflanzen: Map<number, Pflanze>, bilder?: ExcelBilder): ExcelJS.Workbook {
+  const mitBild = !!bilder
   const wb = new ExcelJS.Workbook()
   wb.creator = 'Pflanzenliste'
   wb.created = new Date()
@@ -70,6 +76,7 @@ export function erzeugeWorkbook(projekt: Projekt, pflanzen: Map<number, Pflanze>
   ws.properties.defaultRowHeight = 17
   SPALTEN.forEach((s, i) => (ws.getColumn(i + 1).width = s.breite))
   MONATS_SPALTEN.forEach((_, i) => (ws.getColumn(16 + i).width = 5.2))
+  if (mitBild) ws.getColumn(BILD_SPALTE).width = 14
 
   const lieferanten = lieferantenText(projekt)
   const quellen = `Quellen: iGarten (Pflanzendaten, Stk/m²)${lieferanten ? `, ${lieferanten} (Qualität, Preis)` : ''}`
@@ -111,7 +118,7 @@ export function erzeugeWorkbook(projekt: Projekt, pflanzen: Map<number, Pflanze>
   // Kopfzeile der Tabelle
   const kopf = ws.getRow(KOPFZEILE)
   kopf.height = 30
-  ;[...SPALTEN.map((s) => s.titel), ...MONATE].forEach((t, i) => {
+  ;[...SPALTEN.map((s) => s.titel), ...MONATE, ...(mitBild ? ['Bild (iGarten)'] : [])].forEach((t, i) => {
     const c = kopf.getCell(i + 1)
     c.value = t
     c.font = { name: FONT, size: 9, bold: true }
@@ -132,11 +139,21 @@ export function erzeugeWorkbook(projekt: Projekt, pflanzen: Map<number, Pflanze>
     gz.height = 20
     gz.getCell(1).value = g.gruppe
     gz.getCell(1).font = { name: FONT, size: 11, bold: true }
-    for (let c = 1; c <= 27; c++) gz.getCell(c).border = { bottom: { style: 'thin', color: { argb: 'FF777777' } } }
+    for (let c = 1; c <= (mitBild ? BILD_SPALTE : 27); c++) gz.getCell(c).border = { bottom: { style: 'thin', color: { argb: 'FF777777' } } }
     r++
     for (const z of g.zeilen) {
       const row = ws.getRow(r)
-      row.height = 17
+      const bild = bilder?.get(z.pos.id)
+      row.height = mitBild ? 50 : 17
+      if (mitBild) {
+        row.getCell(BILD_SPALTE).border = hair
+        if (zebra) row.getCell(BILD_SPALTE).fill = FILL(ZEBRA_HEX)
+      }
+      if (bild) {
+        const id = wb.addImage({ buffer: bild.daten as ExcelJS.Buffer, extension: bild.ext })
+        // 193 × 128 px Vorschaubild auf ca. 92 × 61 px verkleinert
+        ws.addImage(id, { tl: { col: BILD_SPALTE - 1 + 0.05, row: r - 1 + 0.08 }, ext: { width: 92, height: 61 }, editAs: 'oneCell' })
+      }
       const calc = berechneZeile(z.pos, projekt)
       const fl = z.pos.mengenmodus === 'flaeche'
       const q = z.pos.angebot.qualitaet?.trim() ?? ''
@@ -239,7 +256,7 @@ export function erzeugeWorkbook(projekt: Projekt, pflanzen: Map<number, Pflanze>
   const hinweise = [
     'Stückzahlen Stauden: =AUFRUNDEN(Stk/m² × Fläche). Gehölze: Stückzahl aus Plan.',
     `Preise: Stückpreise exkl. MwSt.${lieferanten ? ` (${lieferanten})` : ''}, Rabatt und MwSt. oben einstellbar. Qualitätskürzel siehe Blatt «Legende».`,
-    'Blütenkalender: farbiges Feld = Blütezeit in Blütenfarbe, hellgrün = Laub-/Vegetationszeit (geschätzt). Pflanzendaten: iGarten (igarten.ch).',
+    'Blütenkalender: farbiges Feld = Blütezeit in Blütenfarbe, hellgrün = Laub-/Vegetationszeit (geschätzt). Pflanzendaten' + (mitBild ? ' und Bilder' : '') + ': iGarten (igarten.ch).',
   ]
   for (const h of hinweise) {
     const c = ws.getCell(`B${r++}`)
@@ -300,8 +317,8 @@ function erzeugeLegende(wb: ExcelJS.Workbook, projekt: Projekt, qualitaeten: Set
   ws.getCell(`B${r}`).font = { name: FONT, size: 10 }
 }
 
-export async function excelBuffer(projekt: Projekt, pflanzen: Map<number, Pflanze>): Promise<ArrayBuffer> {
-  const wb = erzeugeWorkbook(projekt, pflanzen)
+export async function excelBuffer(projekt: Projekt, pflanzen: Map<number, Pflanze>, bilder?: ExcelBilder): Promise<ArrayBuffer> {
+  const wb = erzeugeWorkbook(projekt, pflanzen, bilder)
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer
 }
 

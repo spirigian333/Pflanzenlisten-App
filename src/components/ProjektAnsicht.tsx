@@ -3,8 +3,8 @@ import type MiniSearch from 'minisearch'
 import { berechneSummen, chf } from '../lib/berechnung'
 import { erzeugeCsv } from '../lib/csv'
 import type { IgartenDaten } from '../lib/daten'
-import { dateiname, excelBuffer } from '../lib/excel'
-import { kategorien, type Pflanze } from '../lib/igarten'
+import { dateiname, excelBuffer, type ExcelBilder } from '../lib/excel'
+import { BILDTYPEN, bildUrl, kategorien, waehleBild, type Pflanze } from '../lib/igarten'
 import { erzeugeKuerzel } from '../lib/kuerzel'
 import { gruppiere } from '../lib/liste'
 import { neueId, type Gruppe, type Position, type Projekt } from '../lib/model'
@@ -111,9 +111,27 @@ export default function ProjektAnsicht({
   const ladend = projekt.positionen.filter((ps) => hatAbfrage(ps.angebot.lieferant) && (!preise[ps.plantId] || preise[ps.plantId]!.laden)).length
 
   async function excel() {
-    const buf = await excelBuffer(projekt, daten.pflanzen)
+    let bilder: ExcelBilder | undefined
+    if (projekt.bilder?.zeigen) {
+      setExportiert('Bilder werden geladen …')
+      bilder = new Map()
+      let fehlt = 0
+      for (const ps of projekt.positionen) {
+        const b = waehleBild(daten.pflanzen.get(ps.plantId), projekt.bilder.typ, ps.bild)
+        if (!b) continue
+        try {
+          const r = await fetch(bildUrl(b))
+          if (!r.ok) throw new Error()
+          bilder.set(ps.id, { daten: new Uint8Array(await r.arrayBuffer()), ext: /\.png$/i.test(b.datei) ? 'png' : 'jpeg' })
+        } catch {
+          fehlt++
+        }
+      }
+      if (fehlt) setExportiert(`${fehlt} Bilder konnten nicht geladen werden`)
+    }
+    const buf = await excelBuffer(projekt, daten.pflanzen, bilder)
     herunterladen(buf, dateiname(projekt, 'xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    setExportiert('Excel-Datei erstellt')
+    setExportiert((alt) => (alt?.includes('nicht geladen') ? `Excel-Datei erstellt (${alt})` : 'Excel-Datei erstellt'))
   }
 
   const gruppen = useMemo(() => gruppiere(projekt, daten.pflanzen), [projekt, daten.pflanzen])
@@ -196,7 +214,7 @@ export default function ProjektAnsicht({
               )}
             </div>
           )}
-          <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
+          <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-6">
             <label>
               Ort
               <TextFeld className="w-full" wert={projekt.ort} onWert={(ort) => aendere({ ort })} />
@@ -213,6 +231,30 @@ export default function ProjektAnsicht({
               Untertitel (Kopfzeile)
               <TextFeld className="w-full" wert={projekt.untertitel} onWert={(untertitel) => aendere({ untertitel })} />
             </label>
+            <div className="flex flex-col gap-1">
+              <label className="flex items-center gap-1">
+                <input
+                  type="checkbox"
+                  checked={!!projekt.bilder?.zeigen}
+                  onChange={(e) => aendere({ bilder: { typ: projekt.bilder?.typ ?? 'habitus', zeigen: e.target.checked } })}
+                />
+                Bilder (Liste und Excel)
+              </label>
+              {projekt.bilder?.zeigen && (
+                <select
+                  className="feld w-full py-0.5 text-xs"
+                  title="Bildtyp für alle Pflanzen; einzelne Bilder per Klick auf das Bild ändern"
+                  value={projekt.bilder.typ}
+                  onChange={(e) => aendere({ bilder: { zeigen: true, typ: e.target.value } })}
+                >
+                  {Object.entries(BILDTYPEN).map(([k, t]) => (
+                    <option key={k} value={k}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
             <div className="flex gap-2">
               <label>
                 Rabatt %

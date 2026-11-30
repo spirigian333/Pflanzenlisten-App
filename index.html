@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Pflanzenliste</title>
   </head>
+  <script>
+    try {
+      const m = localStorage.getItem('darstellung')
+      if (m === 'dunkel' || (!m && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark')
+    } catch {}
+  </script>
   <body class="bg-stone-50 text-stone-900">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

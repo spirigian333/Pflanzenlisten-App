@@ -18,7 +18,7 @@ npm run dev
 Dann im Browser <http://localhost:5173> öffnen. Beim ersten Start lädt der lokale Server die iGarten-Daten
 (ca. 13 MB) und speichert sie im Ordner `.cache/` auf deinem Computer. Danach wird höchstens einmal pro Woche neu geladen.
 
-## Was die App kann (Stand MVP)
+## Was die App kann
 
 - **Projekte** anlegen (Name, Ort, Bearbeiter/in, Datum), lokal im Browser speichern, als `.json` sichern und importieren
 - **Suche** über botanische und deutsche Namen und Synonyme (z. B. «Sorbus aria» findet *Aria edulis*), mit Tippfehler-Toleranz
@@ -26,7 +26,15 @@ Dann im Browser <http://localhost:5173> öffnen. Beim ersten Start lädt der lok
   einheimisch, ohne giftige; invasive Neophyten sind standardmässig ausgeblendet
 - **Liste** mit Gruppen (Bäume, Sträucher/Hecke, Leitstauden, Begleitstauden, Bodendecker, Gräser, Zwiebeln, Wasser-/Uferpflanzen, Wiese)
   und Bereich/Beet; Menge als «Fläche × Stk/m²» (Stk/m² aus dem iGarten-Pflanzabstand) oder als Stückzahl
-- **Preise** manuell mit Qualität und Lieferant, Rabatt global und pro Lieferant, MwSt. (Standard 8.1 %)
+- **Preise** mit Qualität und Lieferant, Rabatt global und pro Lieferant, MwSt. (Standard 8.1 %)
+- **Roth Pflanzen AG**: Preis wird bei Wahl von Lieferant und Qualität automatisch abgefragt (einzeln, gecacht 30 Tage, mit Stand).
+  «Lieferant für alle Pflanzen» setzt den Lieferanten überall; Pflanzen oder Qualitäten, die es nicht gibt, werden gelb markiert
+- **Stk/m²** automatisch: iGarten-Pflanzabstand, sonst Angabe von Roth, sonst Schätzung nach Wuchshöhe (Herkunft wird angezeigt)
+- **Standort-Assistent**: Licht, Bodenfeuchte, max. Höhe, Winterhärtezone, Lebensbereich, pH, Nährstoffe, Streusalz, ohne giftige,
+  nur einheimisch, Winteraspekt; Vorschläge mit Begründung pro Gruppe (Leitstauden, Begleitstauden, Bodendecker …)
+- **Farbkonzept**: Vorlagen (Ton in Ton, Komplementär, Weisser Garten …), Farbwirkung pro Monat, Blühlücken, unpassende Pflanzen
+- **Bilder** aus iGarten (Vorschaubilder): Bildtyp für alle wählen (Habitus, Blüte, Blatt …), pro Pflanze änderbar, im Excel als Spalte «Bild»
+- **Dunkelmodus** (Knopf oben rechts)
 - **Kürzel** automatisch und eindeutig («Ac ca», auf Wunsch «Ac»)
 - **Blütenkalender** in Blütenfarbe, Laubzeit hellgrün; Farbe pro Pflanze anpassbar
 - **Excel-Export** nach Vorlage: Formeln für Stück, Rabatt, Netto, Total, Summe und MwSt., Eingabezellen (gelb) für Rabatt und MwSt.,

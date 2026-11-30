@@ -6,6 +6,7 @@ import { stkVorschlag } from '../lib/menge'
 import { preisStatus, ROTH } from '../lib/preise'
 import { qualitaetsText } from '../lib/qualitaet'
 import type { PreisZustand } from './usePreise'
+import BildWahl from './BildWahl'
 import { TextFeld, ZahlFeld } from './Felder'
 
 const QUALITAETEN = ['T', 'T1.5', 'C2', 'C3', 'C5', 'C7', 'C15', 'P9', 'LBU 60/100', 'LBU 100/125', 'LBU 60/100 (WR)', 'HEB 100/125', 'MB 100/125', 'MSTB 200/225', 'HOB 12/14', 'HOB 14/16', 'HOB 16/18', 'HOC 14/16']
@@ -28,6 +29,9 @@ export default function Liste({
   onVerschieben: (id: string, richtung: -1 | 1) => void
 }) {
   const lieferanten = [...new Set(projekt.positionen.map((p) => p.angebot.lieferant).filter(Boolean))]
+  const mitBild = !!projekt.bilder?.zeigen
+  const bildTyp = projekt.bilder?.typ ?? 'habitus'
+  const spalten = mitBild ? 11 : 10
   const bereiche = [...new Set(projekt.positionen.map((p) => p.bereich).filter(Boolean))]
 
   if (gruppen.length === 0)
@@ -58,6 +62,7 @@ export default function Liste({
         <thead className="bg-stone-100 text-left text-xs text-stone-600">
           <tr>
             <th className="px-2 py-1.5">Kürzel</th>
+            {mitBild && <th className="px-2">Bild</th>}
             <th className="px-2">Pflanze</th>
             <th className="px-2">Gruppe / Bereich</th>
             <th className="px-2">Menge</th>
@@ -72,7 +77,7 @@ export default function Liste({
         {gruppen.map((g) => (
           <tbody key={g.gruppe}>
             <tr className="border-t-2 border-stone-300 bg-stone-50">
-              <td colSpan={10} className="px-2 py-1 font-semibold">
+              <td colSpan={spalten} className="px-2 py-1 font-semibold">
                 {g.gruppe} <span className="font-normal text-stone-500">({g.zeilen.length})</span>
               </td>
             </tr>
@@ -105,6 +110,11 @@ export default function Liste({
                   <td className="px-2 py-1">
                     <TextFeld className="w-16" wert={p.kuerzel} onWert={(kuerzel) => onAendern(p.id, { kuerzel })} />
                   </td>
+                  {mitBild && (
+                    <td className="px-2 py-1">
+                      <BildWahl pflanze={z.pflanze} typ={bildTyp} eigene={p.bild} onWahl={(bild) => onAendern(p.id, { bild })} />
+                    </td>
+                  )}
                   <td className="max-w-[260px] px-2 py-1">
                     <div className="truncate" title={z.botanisch + ' ' + z.sorte}>
                       <i>{z.botanisch}</i> {z.sorte}

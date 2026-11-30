@@ -36,6 +36,7 @@ export interface Position {
   mengenmodus: Mengenmodus
   flaecheM2?: number
   stkProM2?: number
+  bild?: string // gewähltes iGarten-Bild (Dateiname), sonst nach Bildtyp des Projekts
   stueckDirekt?: number
   /** Herkunft von Stk/m²: iGarten-Pflanzabstand, Roth-Angabe, Schätzung nach Höhe oder von Hand. */
   stkQuelle?: 'igarten' | 'roth' | 'schaetzung' | 'manuell'
@@ -63,6 +64,7 @@ export interface Projekt {
   positionen: Position[]
   standort?: Standort
   farbkonzept?: Farbkonzept
+  bilder?: { zeigen: boolean; typ: string }
   geaendert: string
 }
 

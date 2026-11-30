@@ -85,6 +85,41 @@ app.get('/api/igarten/:datei', async (req, res) => {
   }
 })
 
+// Vorschaubilder (Thumbnails, ca. 190 × 130 px) aus iGarten, nur lokal zwischengespeichert.
+// Nur Bilder, die in den iGarten-Daten vorkommen; nacheinander abgerufen, nie in Massen.
+const BILD_DIR = path.join(CACHE_DIR, 'bilder')
+const BILD_NAME = /^[^/\\]+\.(jpe?g|png)$/i
+let bildKette: Promise<unknown> = Promise.resolve()
+
+app.get('/api/igarten/bild/:datei', async (req, res) => {
+  const datei = req.params.datei
+  if (!BILD_NAME.test(datei) || datei.includes('..')) {
+    res.status(400).json({ fehler: 'Ungültiger Bildname' })
+    return
+  }
+  const pfad = path.join(BILD_DIR, datei)
+  try {
+    if (!existsSync(pfad)) {
+      const laden = bildKette.then(async () => {
+        if (existsSync(pfad)) return
+        const r = await fetch('https://app.igarten.ch/static/plants/thumbs/' + encodeURIComponent(datei), {
+          headers: { 'User-Agent': 'Pflanzenliste (lokale Lern-App)' },
+        })
+        if (!r.ok) throw new Error(`iGarten antwortet mit ${r.status}`)
+        if (!(r.headers.get('content-type') ?? '').startsWith('image/')) throw new Error('kein Bild')
+        await mkdir(BILD_DIR, { recursive: true })
+        await writeFile(pfad, Buffer.from(await r.arrayBuffer()))
+      })
+      bildKette = laden.catch(() => {})
+      await laden
+    }
+    res.setHeader('Cache-Control', 'private, max-age=604800')
+    res.sendFile(pfad, { dotfiles: 'allow' })
+  } catch (err) {
+    res.status(502).json({ fehler: `Bild nicht verfügbar: ${(err as Error).message}` })
+  }
+})
+
 app.get('/api/status', async (_req, res) => {
   const meta = await leseMeta('daten_de.json')
   let groesse = 0

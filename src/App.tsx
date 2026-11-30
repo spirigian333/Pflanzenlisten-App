@@ -10,6 +10,15 @@ export default function App() {
   const [daten, setDaten] = useState<IgartenDaten>()
   const [fehler, setFehler] = useState<string>()
   const [offen, setOffen] = useState<Projekt>()
+  const [dunkel, setDunkel] = useState(() => document.documentElement.classList.contains('dark'))
+  function umschalten() {
+    const neu = !dunkel
+    setDunkel(neu)
+    document.documentElement.classList.toggle('dark', neu)
+    try {
+      localStorage.setItem('darstellung', neu ? 'dunkel' : 'hell')
+    } catch {}
+  }
 
   useEffect(() => {
     ladeIgarten().then(setDaten, (e) => setFehler(String(e.message ?? e)))
@@ -33,13 +42,18 @@ export default function App() {
         <button className="text-lg font-semibold tracking-tight" onClick={() => setOffen(undefined)}>
           🌿 Pflanzenliste
         </button>
-        <div className="text-xs text-stone-500">
+        <div className="flex items-center gap-3 text-xs text-stone-500">
+          <button className="knopf px-2 py-0.5 text-xs" onClick={umschalten} title="Hell- oder Dunkelmodus">
+            {dunkel ? '☀ Hell' : '☾ Dunkel'}
+          </button>
+          <span>
           Pflanzendaten:{' '}
           <a className="underline" href="https://www.igarten.ch" target="_blank" rel="noreferrer">
             iGarten.ch
           </a>
           {daten?.stand && <> · Stand {new Date(daten.stand).toLocaleDateString('de-CH')}</>}
           {daten && <> · {daten.liste.length.toLocaleString('de-CH')} Pflanzen</>}
+          </span>
         </div>
       </header>
 

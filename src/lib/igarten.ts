@@ -42,7 +42,15 @@ export interface Pflanze {
   ph: number // Bitmaske 1 sauer, 2 neutral, 4 kalkhaltig
   naehrstoffe: number // Bitmaske 1 sehr arm … 16 sehr reich
   salz: boolean
+  bilder: Bild[]
   roh: RohPflanze
+}
+
+export interface Bild {
+  datei: string
+  typ: string
+  legende: string
+  prio: number // 1 = bestes Bild
 }
 
 export const MONATE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez']
@@ -156,8 +164,57 @@ export function decodePflanze(r: RohPflanze): Pflanze {
     ph: zahl(r.saeuregehalt) ?? 0,
     naehrstoffe: zahl(r.naehrstoffe) ?? 0,
     salz: zahl(r.salzvertraeglichkeit) === 1,
+    bilder: decodeBilder(r.images),
     roh: r,
   }
+}
+
+function decodeBilder(roh: unknown): Bild[] {
+  if (!Array.isArray(roh)) return []
+  return roh
+    .filter((b): b is Record<string, unknown> => !!b && typeof b === 'object' && typeof (b as Record<string, unknown>).file === 'string')
+    .map((b) => ({ datei: String(b.file), typ: text(b.type) || 'andere', legende: text(b.legend), prio: zahl(b.prio) || 9 }))
+    .filter((b) => /^[^/\\]+\.(jpe?g|png)$/i.test(b.datei))
+}
+
+/** Bildtypen in iGarten (Feld images[].type) mit deutscher Bezeichnung. */
+export const BILDTYPEN: Record<string, string> = {
+  habitus: 'Habitus (ganze Pflanze)',
+  bluete: 'Blüte',
+  blatt: 'Blatt',
+  frucht: 'Frucht',
+  pflanzung: 'Pflanzung',
+  herbstfaerbung: 'Herbstfärbung',
+  winterhabitus: 'Winterhabitus',
+  herbsthabitus: 'Herbsthabitus',
+  knospe: 'Knospe',
+  austrieb: 'Austrieb',
+  spross: 'Spross',
+  rinde: 'Rinde',
+  borke: 'Borke',
+  naturstandort: 'Naturstandort',
+  samen: 'Samen',
+  halm: 'Halm',
+}
+
+export function bildTypName(t: string): string {
+  return BILDTYPEN[t] ?? t.replace(/_/g, ' ')
+}
+
+/** Bild einer Pflanze: eigene Wahl, sonst das beste Bild des gewünschten Typs, sonst das beste überhaupt. */
+export function waehleBild(p: Pflanze | undefined, typ: string, eigene?: string): Bild | undefined {
+  if (!p?.bilder.length) return undefined
+  if (eigene) {
+    const e = p.bilder.find((b) => b.datei === eigene)
+    if (e) return e
+  }
+  const sortiert = [...p.bilder].sort((a, b) => a.prio - b.prio)
+  return sortiert.find((b) => b.typ === typ) ?? sortiert.find((b) => b.typ === 'habitus') ?? sortiert[0]
+}
+
+/** URL des Vorschaubilds über den lokalen Server (der es zwischenspeichert). */
+export function bildUrl(b: Bild): string {
+  return `/api/igarten/bild/${encodeURIComponent(b.datei)}`
 }
 
 /** Monate, in denen eine Spanne aktiv ist (auch über den Jahreswechsel, z. B. Nov–Feb). */
