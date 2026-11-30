@@ -186,7 +186,7 @@ export default function KiPlan({
   const angewaehlt = zeilen.filter((z) => z.an && z.wahl !== undefined).length
 
   return (
-    <section className="space-y-3 rounded border border-stone-200 bg-white p-3 text-sm">
+    <section className="space-y-3 karte p-3 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="font-semibold">KI-Vorschlag aus Plan</h3>
         

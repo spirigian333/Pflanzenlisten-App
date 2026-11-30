@@ -56,7 +56,7 @@ export default function Kostenvergleich({
   const minTotal = Math.min(...v.spalten.filter((s) => !s.fehlend).map((s) => s.total))
 
   return (
-    <section className="space-y-3 rounded border border-stone-200 bg-white p-3 text-sm">
+    <section className="space-y-3 karte p-3 text-sm">
       <div>
         <h2 className="font-semibold">Kostenvergleich</h2>
         <p className="text-xs text-stone-500">Preise von Roth werden automatisch geholt, für andere Lieferanten trägst du die Stückpreise ein. Rabatte pro Lieferant aus den Einstellungen werden berücksichtigt.</p>

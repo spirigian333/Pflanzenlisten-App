@@ -29,7 +29,7 @@ export default function FarbkonzeptAnsicht({
   }
 
   return (
-    <section className="rounded border border-stone-200 bg-white p-3 text-sm">
+    <section className="karte p-3 text-sm">
       <h2 className="font-semibold">Farbkonzept</h2>
       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
         <select

@@ -27,7 +27,7 @@ export default function Vorlagen({ projekt, pflanzen, onProjekt }: { projekt: Pr
   }
 
   return (
-    <section className="space-y-3 rounded border border-stone-200 bg-white p-3 text-sm">
+    <section className="space-y-3 karte p-3 text-sm">
       <h3 className="font-semibold">Vorlagen</h3>
       <div className="flex flex-wrap items-end gap-2 text-xs">
         <label>

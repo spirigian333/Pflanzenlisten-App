@@ -34,7 +34,7 @@ export default function Projekte({ onOeffnen }: { onOeffnen: (p: Projekt) => voi
 
   return (
     <main className="mx-auto max-w-3xl p-6">
-      <h1 className="text-2xl font-semibold">Projekte</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Projekte</h1>
       <div className="mt-4 flex gap-2">
         <input
           className="feld flex-1"
@@ -59,10 +59,10 @@ export default function Projekte({ onOeffnen }: { onOeffnen: (p: Projekt) => voi
       </div>
       {fehler && <p className="mt-2 text-sm text-red-700">{fehler}</p>}
 
-      <ul className="mt-6 divide-y divide-stone-200 rounded border border-stone-200 bg-white">
+      <ul className="karte mt-6 divide-y divide-stone-100 overflow-hidden">
         {liste.length === 0 && <li className="p-4 text-sm text-stone-500">Noch keine Projekte. Lege oben eines an.</li>}
         {liste.map((p) => (
-          <li key={p.id} className="flex items-center gap-3 p-3">
+          <li key={p.id} className="zeile flex items-center gap-3 p-3">
             <button className="flex-1 text-left" onClick={() => onOeffnen(p)}>
               <div className="font-medium">{p.name}</div>
               <div className="text-xs text-stone-500">

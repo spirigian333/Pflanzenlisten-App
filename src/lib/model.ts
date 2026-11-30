@@ -14,6 +14,19 @@ export const GRUPPEN = [
 ] as const
 export type Gruppe = (typeof GRUPPEN)[number]
 
+/** Kennfarbe pro Gruppe (Liste, Übersichten). */
+export const GRUPPEN_FARBE: Record<Gruppe, string> = {
+  Bäume: '#2f6b45',
+  'Sträucher/Hecke': '#7a8f3a',
+  Leitstauden: '#8a5ab0',
+  Begleitstauden: '#c96f9b',
+  Bodendecker: '#3f9a8f',
+  Gräser: '#c2a25a',
+  Zwiebelpflanzen: '#e0a03a',
+  'Wasser-/Uferpflanzen': '#4a86c0',
+  'Wiese (Initialpflanzung)': '#9bbf4a',
+}
+
 export type Mengenmodus = 'flaeche' | 'stueck'
 
 export interface Angebot {

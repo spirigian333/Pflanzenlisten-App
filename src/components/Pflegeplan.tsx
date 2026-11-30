@@ -8,7 +8,7 @@ export default function Pflegeplan({ projekt, pflanzen }: { projekt: Projekt; pf
   const monate = pflegeProMonat(zeilen)
   if (!zeilen.length) return <div className="rounded border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-stone-500">Füge zuerst Pflanzen zur Liste hinzu.</div>
   return (
-    <section className="space-y-4 rounded border border-stone-200 bg-white p-3">
+    <section className="space-y-4 karte p-3">
       <div>
         <h2 className="font-semibold">Pflegeplan</h2>
         <p className="text-xs text-stone-500">Aus den Pflegehinweisen von iGarten abgeleitet, Monate als Faustregel für das Mittelland. Erscheint im Excel als zweites Blatt.</p>
@@ -38,7 +38,7 @@ export default function Pflegeplan({ projekt, pflanzen }: { projekt: Projekt; pf
                   return (
                     <td key={i} className="border-l border-stone-100 p-0.5">
                       {e.map((x) => (
-                        <div key={x.massnahme} className="mb-0.5 truncate rounded px-0.5 text-[10px] text-stone-900" style={{ background: `#${MASSNAHME_FARBE[x.massnahme]}` }} title={`${x.massnahme}${x.hinweis ? ` (${x.hinweis})` : ''}`}>
+                        <div key={x.massnahme} className="mb-0.5 truncate rounded px-0.5 text-[10px]" style={{ background: `#${MASSNAHME_FARBE[x.massnahme]}`, color: '#1c1917' }} title={`${x.massnahme}${x.hinweis ? ` (${x.hinweis})` : ''}`}>
                           {x.massnahme}
                         </div>
                       ))}

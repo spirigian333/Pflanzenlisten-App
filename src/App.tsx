@@ -38,11 +38,11 @@ export default function App() {
 
   return (
     <div className="min-h-screen">
-      <header className="flex items-center justify-between border-b border-stone-200 bg-white px-4 py-2">
+      <header className="kopfzeile flex items-center justify-between px-4 py-2.5 shadow-sm">
         <button className="text-lg font-semibold tracking-tight" onClick={() => setOffen(undefined)}>
           🌿 Pflanzenliste
         </button>
-        <div className="flex items-center gap-3 text-xs text-stone-500">
+        <div className="flex items-center gap-3 text-xs opacity-90">
           <button className="knopf px-2 py-0.5 text-xs" onClick={umschalten} title="Hell- oder Dunkelmodus">
             {dunkel ? '☀ Hell' : '☾ Dunkel'}
           </button>

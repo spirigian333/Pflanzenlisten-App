@@ -1,7 +1,7 @@
 import { berechneZeile, chf } from '../lib/berechnung'
 import { PALETTE } from '../lib/farben'
 import type { ListenGruppe } from '../lib/liste'
-import { GRUPPEN, type Gruppe, type Position, type Projekt } from '../lib/model'
+import { GRUPPEN, GRUPPEN_FARBE, type Gruppe, type Position, type Projekt } from '../lib/model'
 import { stkVorschlag } from '../lib/menge'
 import { preisStatus, ROTH } from '../lib/preise'
 import { qualitaetsText } from '../lib/qualitaet'
@@ -42,7 +42,7 @@ export default function Liste({
     )
 
   return (
-    <div className="overflow-x-auto rounded border border-stone-200 bg-white">
+    <div className="karte overflow-x-auto">
       <datalist id="qualitaeten">
         {QUALITAETEN.map((q) => (
           <option key={q} value={q} />
@@ -59,9 +59,9 @@ export default function Liste({
         ))}
       </datalist>
       <table className="w-full min-w-[1000px] text-sm">
-        <thead className="bg-stone-100 text-left text-xs text-stone-600">
+        <thead className="tabellenkopf text-left text-xs font-semibold">
           <tr>
-            <th className="px-2 py-1.5">Kürzel</th>
+            <th className="px-2 py-2">Kürzel</th>
             {mitBild && <th className="px-2">Bild</th>}
             <th className="px-2">Pflanze</th>
             <th className="px-2">Gruppe / Bereich</th>
@@ -76,8 +76,9 @@ export default function Liste({
         </thead>
         {gruppen.map((g) => (
           <tbody key={g.gruppe}>
-            <tr className="border-t-2 border-stone-300 bg-stone-50">
-              <td colSpan={spalten} className="px-2 py-1 font-semibold">
+            <tr className="gruppe-kopf">
+              <td colSpan={spalten} className="px-2 py-1.5 font-semibold">
+                <span className="mr-2 inline-block h-3 w-1.5 rounded-sm align-[-1px]" style={{ background: GRUPPEN_FARBE[g.gruppe] }} />
                 {g.gruppe} <span className="font-normal text-stone-500">({g.zeilen.length})</span>
               </td>
             </tr>
@@ -106,7 +107,7 @@ export default function Liste({
                 p.mengenmodus === 'flaeche' && !p.stkProM2 && 'Stk/m² fehlt',
               ].filter(Boolean) as string[]
               return (
-                <tr key={p.id} className={`border-t border-stone-100 align-top ${problem ? 'bg-amber-50 outline outline-1 -outline-offset-1 outline-amber-300' : ''}`}>
+                <tr key={p.id} className={`zeile align-top ${problem ? 'bg-amber-50 outline outline-1 -outline-offset-1 outline-amber-300' : ''}`}>
                   <td className="px-2 py-1">
                     <TextFeld className="w-16" wert={p.kuerzel} onWert={(kuerzel) => onAendern(p.id, { kuerzel })} />
                   </td>

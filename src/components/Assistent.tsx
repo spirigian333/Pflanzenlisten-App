@@ -69,7 +69,7 @@ export default function Assistent({
 
   return (
     <section className="flex h-full flex-col text-xs">
-      <div className="space-y-2 rounded border border-stone-200 bg-white p-2">
+      <div className="space-y-2 karte p-2">
         <div>
           <div className="mb-1 font-medium">Licht</div>
           <div className="flex flex-wrap gap-1">
@@ -117,7 +117,7 @@ export default function Assistent({
             <input type="checkbox" checked={s.mitGehoelzen} onChange={(e) => set({ mitGehoelzen: e.target.checked })} /> auch Gehölze vorschlagen
           </label>
         </div>
-        <button className="text-emerald-800 underline" onClick={() => setMehr(!mehr)}>
+        <button className="mr-4 text-emerald-800 underline" onClick={() => setMehr(!mehr)}>
           {mehr ? 'Weniger' : 'Boden und Lebensbereich'}
           {s.lebensbereich || s.ph || s.naehrstoffe ? ' (aktiv)' : ''}
         </button>
@@ -160,7 +160,7 @@ export default function Assistent({
         </button>
       </div>
 
-      <div className="mt-2 flex-1 overflow-y-auto rounded border border-stone-200 bg-white">
+      <div className="mt-2 flex-1 overflow-y-auto karte">
         {!bereit && <p className="p-3 text-stone-500">Wähle mindestens Licht und Bodenfeuchte, dann erscheinen hier Vorschläge für jede Gruppe.</p>}
         {bereit && liste.size === 0 && <p className="p-3 text-stone-500">Keine passenden Pflanzen. Lockere eine Bedingung (z. B. max. Höhe oder Farbkonzept).</p>}
         {bereit && projekt.farbkonzept && (

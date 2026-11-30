@@ -193,12 +193,12 @@ export default function ProjektAnsicht({
 
   return (
     <div className={`grid grid-cols-1 gap-4 p-4 ${tab === 'plan' ? '' : 'lg:grid-cols-[360px_1fr]'}`}>
-      <aside className={`flex flex-col lg:sticky lg:top-4 lg:h-[calc(100vh-6rem)] ${tab === 'plan' ? 'hidden' : ''}`}>
-        <div className="mb-2 flex gap-1 text-sm">
-          <button className={`flex-1 rounded px-2 py-1 ${links === 'suche' ? 'bg-emerald-700 text-white' : 'bg-white hover:bg-stone-100'}`} onClick={() => setLinks('suche')}>
+      <aside className={`karte flex flex-col p-3 lg:sticky lg:top-4 lg:h-[calc(100vh-6rem)] ${tab === 'plan' ? 'hidden' : ''}`}>
+        <div className="segmente mb-3 flex w-full">
+          <button className={`segment flex-1 ${links === 'suche' ? 'segment-aktiv' : ''}`} onClick={() => setLinks('suche')}>
             Suche
           </button>
-          <button className={`flex-1 rounded px-2 py-1 ${links === 'assistent' ? 'bg-emerald-700 text-white' : 'bg-white hover:bg-stone-100'}`} onClick={() => setLinks('assistent')}>
+          <button className={`segment flex-1 ${links === 'assistent' ? 'segment-aktiv' : ''}`} onClick={() => setLinks('assistent')}>
             Standort-Assistent
           </button>
         </div>
@@ -219,12 +219,12 @@ export default function ProjektAnsicht({
       </aside>
 
       <main className="min-w-0 space-y-4">
-        <section className="rounded border border-stone-200 bg-white p-3">
+        <section className="karte p-4">
           <div className="flex flex-wrap items-center gap-2">
             <button className="text-sm text-stone-500 hover:text-stone-900" onClick={onSchliessen}>
               ← Projekte
             </button>
-            <input className="min-w-0 flex-1 rounded px-1 text-xl font-semibold hover:bg-stone-50 focus:bg-white focus:outline-emerald-600" value={projekt.name} onChange={(e) => aendere({ name: e.target.value })} />
+            <input className="min-w-0 flex-1 rounded-md bg-transparent px-1 text-2xl font-semibold tracking-tight hover:bg-stone-50 focus:outline-emerald-600" value={projekt.name} onChange={(e) => aendere({ name: e.target.value })} />
             <button className="knopf-primaer" onClick={excel} disabled={!projekt.positionen.length}>
               Excel
             </button>
@@ -251,7 +251,7 @@ export default function ProjektAnsicht({
           </div>
           {exportiert && <p className="mt-1 text-xs text-emerald-800">{exportiert}</p>}
           {projekt.positionen.length > 0 && (
-            <div className="mt-2 flex flex-wrap items-center gap-2 rounded bg-stone-50 p-2 text-xs">
+            <div className="getoent mt-3 flex flex-wrap items-center gap-2 rounded-lg p-2 text-xs">
               <span className="font-medium">Lieferant für alle Pflanzen</span>
               <input className="feld w-44" list="lieferanten" placeholder={ROTH} value={alleLieferant} onChange={(e) => setAlleLieferant(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && lieferantFuerAlle()} />
               <button className="knopf" onClick={lieferantFuerAlle} disabled={!alleLieferant.trim()}>
@@ -271,7 +271,7 @@ export default function ProjektAnsicht({
               )}
             </div>
           )}
-          <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-6">
+          <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs text-stone-600 sm:grid-cols-6">
             <label>
               Ort
               <TextFeld className="w-full" wert={projekt.ort} onWert={(ort) => aendere({ ort })} />
@@ -329,20 +329,16 @@ export default function ProjektAnsicht({
 
         {vorlagen && <Vorlagen projekt={projekt} pflanzen={daten.pflanzen} onProjekt={setProjekt} />}
 
-        <nav className="flex flex-wrap gap-1 border-b border-stone-200 text-sm">
+        <nav className="segmente">
           {TABS.map(([k, t]) => (
-            <button
-              key={k}
-              onClick={() => setTab(k)}
-              className={`-mb-px rounded-t border px-3 py-1.5 ${tab === k ? 'border-stone-200 border-b-white bg-white font-semibold' : 'border-transparent text-stone-600 hover:text-stone-900'}`}
-            >
+            <button key={k} onClick={() => setTab(k)} className={`segment ${tab === k ? 'segment-aktiv' : ''}`}>
               {t}
             </button>
           ))}
         </nav>
 
         {einstellungen && (
-          <section className="space-y-3 rounded border border-stone-200 bg-white p-3 text-sm">
+          <section className="space-y-3 karte p-3 text-sm">
             <div>
               <h3 className="font-semibold">Rabatt pro Lieferant</h3>
               {lieferanten.length === 0 && <p className="text-xs text-stone-500">Noch keine Lieferanten in der Liste.</p>}
@@ -418,7 +414,7 @@ export default function ProjektAnsicht({
           />
   
           {projekt.positionen.length > 0 && (
-            <section className="ml-auto w-full max-w-sm rounded border border-stone-200 bg-white p-3 text-sm tabular-nums">
+            <section className="ml-auto w-full max-w-sm karte p-3 text-sm tabular-nums">
               <div className="flex justify-between">
                 <span>Summe Pflanzenlieferung exkl. MwSt.</span>
                 <span>{chf(summen.summe)}</span>

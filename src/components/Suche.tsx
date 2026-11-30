@@ -153,7 +153,7 @@ export default function Suche({
       )}
 
       <div className="mt-2 text-xs text-stone-500">{treffer.length >= 80 ? 'Mehr als 80 Treffer, bitte eingrenzen' : `${treffer.length} Treffer`}</div>
-      <ul className="mt-1 flex-1 divide-y divide-stone-100 overflow-y-auto rounded border border-stone-200 bg-white">
+      <ul className="mt-1 flex-1 divide-y divide-stone-100 overflow-y-auto karte">
         {treffer.map((p) => {
           const drin = imProjekt.has(p.id)
           const farbe = farbeNachName(KLASSE_ZU_FARBE[p.bluetenfarben.find((b) => b !== 1) ?? p.bluetenfarben[0]])

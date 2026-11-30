@@ -10,7 +10,7 @@ export default function OekowertAnsicht({ projekt, pflanzen }: { projekt: Projek
   if (!o.stueck) return <div className="rounded border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-stone-500">Füge zuerst Pflanzen zur Liste hinzu.</div>
   const farbe = o.punkte >= 70 ? 'text-emerald-700' : o.punkte >= 40 ? 'text-amber-700' : 'text-red-700'
   return (
-    <section className="space-y-3 rounded border border-stone-200 bg-white p-3 text-sm">
+    <section className="space-y-3 karte p-3 text-sm">
       <div className="flex flex-wrap items-end gap-4">
         <div>
           <h2 className="font-semibold">Ökowert</h2>

@@ -8,7 +8,7 @@ export default function Kalender({ gruppen }: { gruppen: ListenGruppe[] }) {
   gruppen.forEach((g) => g.zeilen.forEach((z) => z.farbe && z.bluetenMonate.size && genutzt.add(z.farbe.name)))
   if (gruppen.length === 0) return null
   return (
-    <section className="rounded border border-stone-200 bg-white p-3">
+    <section className="karte p-3">
       <h2 className="mb-2 font-semibold">Blütenkalender</h2>
       <table className="w-full border-collapse text-xs">
         <thead>

@@ -13,7 +13,7 @@ export default function Jahresaspekt({ projekt, pflanzen }: { projekt: Projekt; 
   const eintraege = alle[monat - 1]
   if (!projekt.positionen.length) return <Leer />
   return (
-    <section className="rounded border border-stone-200 bg-white p-3">
+    <section className="karte p-3">
       <h2 className="font-semibold">Jahresaspekt</h2>
       <div className="mt-2 grid grid-cols-6 gap-1 sm:grid-cols-12">
         {MONATE.map((m, i) => {

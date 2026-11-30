@@ -539,7 +539,7 @@ export default function Pflanzplan({ projekt, pflanzen, onProjekt }: { projekt: 
     <section className="grid grid-cols-1 gap-3 lg:grid-cols-[250px_1fr]">
       {/* Werkzeuge und Pflanzen */}
       <div className="space-y-3 text-xs">
-        <div className="rounded border border-stone-200 bg-white p-2">
+        <div className="karte p-2">
           <div className="mb-1 font-semibold">Werkzeuge</div>
           <div className="grid grid-cols-2 gap-1">
             {WERKZEUGE.map((w) => (
@@ -580,7 +580,7 @@ export default function Pflanzplan({ projekt, pflanzen, onProjekt }: { projekt: 
           </label>
         </div>
 
-        <div className="rounded border border-stone-200 bg-white p-2">
+        <div className="karte p-2">
           <div className="mb-1 font-semibold">Pflanzen ({plan.pflanzen.length} gesetzt)</div>
           {projekt.positionen.length === 0 && <p className="text-stone-500">Die Liste ist leer.</p>}
           <ul className="max-h-72 space-y-0.5 overflow-y-auto">
@@ -617,7 +617,7 @@ export default function Pflanzplan({ projekt, pflanzen, onProjekt }: { projekt: 
           </button>
         </div>
 
-        <div className="rounded border border-stone-200 bg-white p-2">
+        <div className="karte p-2">
           <div className="mb-1 font-semibold">Beete</div>
           {plan.beete.length === 0 && <p className="text-stone-500">Noch kein Beet. Werkzeug «Beet» wählen und Eckpunkte klicken.</p>}
           {plan.beete.map((b) => (
@@ -632,7 +632,7 @@ export default function Pflanzplan({ projekt, pflanzen, onProjekt }: { projekt: 
           ))}
         </div>
 
-        <div className="rounded border border-stone-200 bg-white p-2">
+        <div className="karte p-2">
           <div className="mb-1 font-semibold">Planunterlage</div>
           <input ref={datei} type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && unterlageLaden(e.target.files[0])} />
           <div className="flex flex-wrap gap-1">
@@ -661,7 +661,7 @@ export default function Pflanzplan({ projekt, pflanzen, onProjekt }: { projekt: 
           <p className="mt-1 text-stone-500">z. B. Ausschnitt aus dem Plan als PNG/JPG, dann mit «Unterlage einpassen» auf eine bekannte Länge skalieren.</p>
         </div>
 
-        <div className="rounded border border-stone-200 bg-white p-2">
+        <div className="karte p-2">
           <div className="mb-1 font-semibold">Export</div>
           <div className="flex flex-wrap gap-1">
             <button className="knopf-primaer px-2 py-1 text-xs" onClick={() => herunterladen(erzeugeDxf(plan, dxfPositionen), `Pflanzplan_${dateiName}.dxf`, 'application/dxf')}>
