@@ -3,3 +3,6 @@ dist
 .cache
 *.local
 .DS_Store
+.env
+.env.*
+!.env.beispiel

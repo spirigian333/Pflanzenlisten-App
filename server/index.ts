@@ -9,6 +9,20 @@ import { fileURLToPath } from 'node:url'
 import { rothSuche } from './roth'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+// Lokale Einstellungen (z. B. ANTHROPIC_API_KEY) aus .env laden. Die Datei ist in .gitignore.
+if (existsSync(path.join(ROOT, '.env'))) {
+  try {
+    // eigener kleiner Leser, damit es auch mit älteren Node-Versionen geht
+    for (const zeile of (await readFile(path.join(ROOT, '.env'), 'utf8')).split(/\r?\n/)) {
+      const m = zeile.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/)
+      if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2')
+    }
+  } catch (e) {
+    console.warn(`.env konnte nicht gelesen werden: ${(e as Error).message}`)
+  }
+}
+const { BILD_TYPEN, KI_MODELL, KiFehler, kiAktiv, planVorschlag } = await import('./ki')
 const CACHE_DIR = path.join(ROOT, '.cache', 'igarten')
 const IGARTEN_BASE = 'https://app.igarten.ch/static/fixtures/'
 const ERLAUBT = new Set(['daten_de.json', 'codes_de.json'])
@@ -141,6 +155,36 @@ app.get('/api/preise/roth', async (req, res) => {
     res.json(await rothSuche(path.join(ROOT, '.cache'), name, syn, req.query.neu === '1'))
   } catch (err) {
     res.status(502).json({ fehler: `Roth Pflanzen nicht erreichbar: ${(err as Error).message}` })
+  }
+})
+
+// KI-Vorschlag aus Plan-Screenshot (Bild geht an die Claude API von Anthropic)
+app.get('/api/ki/status', (_req, res) => {
+  res.json({ aktiv: kiAktiv(), modell: KI_MODELL })
+})
+
+app.post('/api/ki/plan', express.json({ limit: '12mb' }), async (req, res) => {
+  const { bild, mediaType, hinweis, standort, vorhanden } = req.body ?? {}
+  if (typeof bild !== 'string' || !bild || !BILD_TYPEN.includes(mediaType)) {
+    res.status(400).json({ fehler: 'Bild fehlt oder Format nicht unterstützt (PNG, JPEG, WebP, GIF).' })
+    return
+  }
+  if (bild.length > 7_000_000) {
+    res.status(413).json({ fehler: 'Bild zu gross (höchstens etwa 5 MB).' })
+    return
+  }
+  try {
+    res.json(
+      await planVorschlag({
+        bild,
+        mediaType,
+        hinweis: typeof hinweis === 'string' ? hinweis.slice(0, 4000) : undefined,
+        standort: typeof standort === 'string' ? standort.slice(0, 1000) : undefined,
+        vorhanden: Array.isArray(vorhanden) ? vorhanden.map(String).slice(0, 200) : undefined,
+      }),
+    )
+  } catch (e) {
+    res.status(e instanceof KiFehler ? e.status : 500).json({ fehler: (e as Error).message })
   }
 })
 

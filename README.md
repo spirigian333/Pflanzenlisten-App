@@ -42,19 +42,32 @@ Dann im Browser <http://localhost:5173> öffnen. Beim ersten Start lädt der lok
 - **Kostenvergleich** mehrerer Lieferanten mit günstigster Kombination
 - **Ökowert**: einheimisch, Nahrung für Insekten (geschätzt), Blühangebot, Früchte, Wildformen, Neophyten
 - **Vorlagen**: Pflanzenkombinationen speichern und mit neuer Fläche in andere Projekte einfügen
-
-## Start ohne Terminal (Windows)
-
-Einmal `Desktop-Verknuepfung erstellen.bat` doppelklicken. Danach startet die Verknüpfung «Pflanzenliste» auf dem Desktop
-die App: Sie holt Aktualisierungen von GitHub, installiert bei Bedarf Pakete, baut die App und öffnet http://localhost:5174.
 - **Kürzel** automatisch und eindeutig («Ac ca», auf Wunsch «Ac»)
 - **Blütenkalender** in Blütenfarbe, Laubzeit hellgrün; Farbe pro Pflanze anpassbar
 - **Excel-Export** nach Vorlage: Formeln für Stück, Rabatt, Netto, Total, Summe und MwSt., Eingabezellen (gelb) für Rabatt und MwSt.,
   Blatt «Legende» mit Qualitätskürzeln und Farben, A3 quer, Titelzeile wiederholt, Kopf- und Fusszeile
 - **CSV-Export** mit Kürzel, Name, Pflanzabstand und Stückzahl für Vectorworks/CAD
+- **KI-Vorschlag aus Plan** (Knopf «KI aus Plan»): Screenshot eines Plans hineinziehen oder mit Ctrl+V einfügen. Claude liest Legende,
+  Kürzel, Massstab und Flächen oder schlägt bei einer Skizze eine Bepflanzung vor. Die Vorschläge werden iGarten-Pflanzen zugeordnet
+  (Sorte, Synonym, Art, deutscher Name) und lassen sich einzeln oder alle auf einmal übernehmen. Braucht einen eigenen API-Schlüssel, siehe unten.
 
-Geplant: Standort-Assistent, Farbkonzept, Preisabfrage Roth Pflanzen AG, Import von Preislisten und Whitelist,
-Plausibilitätsprüfung, PDF.
+## Start ohne Terminal (Windows)
+
+Einmal `Desktop-Verknuepfung erstellen.bat` doppelklicken. Danach startet die Verknüpfung «Pflanzenliste» auf dem Desktop
+die App: Sie holt Aktualisierungen von GitHub, installiert bei Bedarf Pakete, baut die App und öffnet http://localhost:5174.
+
+## KI-Vorschlag einrichten (API-Schlüssel)
+
+1. Auf [console.anthropic.com](https://console.anthropic.com) ein Konto erstellen, unter «Billing» Guthaben laden
+   (die API wird separat vom Claude-Abo nach Verbrauch abgerechnet) und unter «API Keys» einen Schlüssel erstellen.
+2. Im App-Ordner `.env.beispiel` kopieren, die Kopie `.env` nennen und den Schlüssel nach `ANTHROPIC_API_KEY=` einfügen.
+3. App neu starten. `.env` ist in `.gitignore` und wird nie hochgeladen. Den Schlüssel niemandem schicken.
+
+Kosten: Modell Claude Opus 5.5 (USD 4 pro Million Eingabe-Token, USD 20 pro Million Ausgabe-Token). Ein Plan-Screenshot
+kostet meist etwa USD 0.03 bis 0.15; die App zeigt nach jeder Auswertung die ungefähren Kosten an. In der Console kann
+ein monatliches Ausgabenlimit gesetzt werden. Das Bild wird zur Auswertung an Anthropic geschickt.
+
+Geplant: Import von Preislisten und Whitelist, Plausibilitätsprüfung, PDF.
 
 ## Daten und Rechtliches
 

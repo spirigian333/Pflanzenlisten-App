@@ -18,6 +18,7 @@ import Assistent from './Assistent'
 import FarbkonzeptAnsicht from './FarbkonzeptAnsicht'
 import Jahresaspekt from './Jahresaspekt'
 import Kalender from './Kalender'
+import KiPlan, { type KiUebernahme } from './KiPlan'
 import Kostenvergleich from './Kostenvergleich'
 import OekowertAnsicht from './OekowertAnsicht'
 import Pflanzplan from './Pflanzplan'
@@ -53,6 +54,7 @@ export default function ProjektAnsicht({
   const [alleLieferant, setAlleLieferant] = useState('')
   const [einstellungen, setEinstellungen] = useState(false)
   const [vorlagen, setVorlagen] = useState(false)
+  const [ki, setKi] = useState(false)
   const [tab, setTab] = useState<Tab>('liste')
   const [exportiert, setExportiert] = useState<string>()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -70,12 +72,12 @@ export default function ProjektAnsicht({
 
   const { preise, nochmals } = usePreise(projekt, daten.pflanzen, setProjekt)
 
-  function hinzufuegen(pf: Pflanze, gruppe?: Gruppe) {
+  function hinzufuegen(pf: Pflanze, gruppe?: Gruppe, extra?: (p: Projekt, gehoelz: boolean) => Partial<Position>) {
     setProjekt((p) => {
       const gehoelz = kategorien(pf).has('gehoelze')
       const vorschlag = gehoelz ? undefined : stkVorschlag(pf)
       const letzter = p.positionen.at(-1)?.angebot.lieferant ?? ''
-      const pos: Position = {
+      let pos: Position = {
         id: neueId(),
         plantId: pf.id,
         kuerzel: erzeugeKuerzel(pf.gattung, pf.art, p.positionen.map((x) => x.kuerzel), p.kuerzelStil),
@@ -87,8 +89,39 @@ export default function ProjektAnsicht({
         stueckDirekt: gehoelz ? 1 : undefined,
         angebot: { lieferant: letzter, qualitaet: gehoelz ? '' : 'T', quelle: 'manuell' },
       }
+      if (extra) pos = { ...pos, ...extra(p, gehoelz) }
       return { ...p, positionen: [...p.positionen, pos] }
     })
+  }
+
+  /** Pflanzen aus dem KI-Vorschlag übernehmen: Kürzel, Bereich und Mengen aus dem Plan, wo vorhanden. */
+  function kiUebernehmen(liste: KiUebernahme[]) {
+    for (const { pflanze, gruppe, vorschlag: v, sorteAusPlan } of liste) {
+      hinzufuegen(pflanze, gruppe, (p, gehoelz) => {
+        const x: Partial<Position> = {}
+        const k = v.kuerzel?.trim()
+        if (k && k.length <= 8 && !p.positionen.some((ps) => ps.kuerzel === k)) x.kuerzel = k
+        if (v.bereich?.trim()) x.bereich = v.bereich.trim()
+        if (sorteAusPlan) x.nameAnzeige = sorteAusPlan // Sorte aus dem Plan anzeigen, Daten von der Art
+        const stueckweise = gehoelz || (v.stueck != null && v.flaecheM2 == null)
+        if (stueckweise) {
+          x.mengenmodus = 'stueck'
+          x.stueckDirekt = v.stueck != null && v.stueck > 0 ? Math.round(v.stueck) : 1
+        } else {
+          x.mengenmodus = 'flaeche'
+          if (v.flaecheM2 != null && v.flaecheM2 > 0) x.flaecheM2 = Math.round(v.flaecheM2 * 100) / 100
+          // Stk/m² aus dem Plan hat Vorrang; KI-Schätzungen nur, wenn iGarten nichts weiss
+          if (v.stkProM2 != null && v.stkProM2 > 0 && v.quelle === 'im Plan') {
+            x.stkProM2 = v.stkProM2
+            x.stkQuelle = 'manuell'
+          } else if (v.stkProM2 != null && v.stkProM2 > 0 && !stkVorschlag(pflanze)) {
+            x.stkProM2 = v.stkProM2
+            x.stkQuelle = 'schaetzung'
+          }
+        }
+        return x
+      })
+    }
   }
 
   function verschieben(id: string, r: -1 | 1) {
@@ -209,6 +242,9 @@ export default function ProjektAnsicht({
             <button className="knopf" onClick={() => setVorlagen(!vorlagen)}>
               Vorlagen
             </button>
+            <button className={ki ? 'knopf-primaer' : 'knopf'} onClick={() => setKi(!ki)} title="Screenshot eines Plans auswerten lassen">
+              KI aus Plan
+            </button>
             <button className="knopf" onClick={() => setEinstellungen(!einstellungen)}>
               Einstellungen
             </button>
@@ -288,6 +324,8 @@ export default function ProjektAnsicht({
             </div>
           </div>
         </section>
+
+        {ki && <KiPlan projekt={projekt} liste={daten.liste} pflanzen={daten.pflanzen} index={index} onUebernehmen={kiUebernehmen} />}
 
         {vorlagen && <Vorlagen projekt={projekt} pflanzen={daten.pflanzen} onProjekt={setProjekt} />}
 
