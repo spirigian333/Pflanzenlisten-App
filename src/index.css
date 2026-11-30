@@ -9,7 +9,7 @@ input[type='number']::-webkit-inner-spin-button { display: none; }
 input[type='number'] { -moz-appearance: textfield; }
 
 .feld {
-  @apply rounded border border-stone-300 bg-white px-2 py-1 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600;
+  @apply rounded border border-stone-300 bg-white px-2 py-1 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/40;
 }
 .knopf {
   @apply inline-flex items-center gap-1 rounded border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-stone-100 disabled:opacity-50;
@@ -74,3 +74,47 @@ html.dark .text-white, html.dark .knopf-primaer { color: #fff; }
 html.dark .bg-emerald-700, html.dark .knopf-primaer { background-color: oklch(50.8% 0.118 165.612); }
 html.dark .knopf-primaer:hover { background-color: oklch(59.6% 0.145 163.225); }
 html.dark .border-emerald-700 { border-color: oklch(59.6% 0.145 163.225); }
+
+/* Kontrollkästchen und Regler in App-Grün */
+input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color: #047857; width: auto; }
+input[type='checkbox'] { width: 1rem; height: 1rem; }
+
+/* Dunkelmodus: Felder klar abheben, Fokus und Auswahl gut sichtbar */
+html.dark .feld,
+html.dark select,
+html.dark input:not([type='checkbox']):not([type='radio']):not([type='range']),
+html.dark textarea {
+  background-color: #0c0a09;
+  border-color: #78716c;
+  color: #fafaf9;
+}
+html.dark .feld:hover,
+html.dark select:hover,
+html.dark input:not([type='checkbox']):not([type='radio']):not([type='range']):hover { border-color: #a8a29e; }
+html.dark .feld::placeholder, html.dark input::placeholder { color: #78716c; }
+html.dark .feld:focus,
+html.dark select:focus,
+html.dark input:not([type='checkbox']):not([type='radio']):not([type='range']):focus,
+html.dark textarea:focus {
+  border-color: #34d399;
+  box-shadow: 0 0 0 3px rgb(52 211 153 / 0.35);
+  outline: none;
+  background-color: #000;
+}
+html.dark .knopf { background-color: #292524; border-color: #78716c; color: #fafaf9; }
+html.dark .knopf:hover { background-color: #44403c; border-color: #a8a29e; }
+html.dark .knopf:focus-visible, html.dark button:focus-visible { outline: 2px solid #34d399; outline-offset: 2px; }
+html.dark input[type='checkbox'], html.dark input[type='radio'], html.dark input[type='range'] { accent-color: #34d399; }
+html.dark input[type='checkbox'] { outline: 1px solid #a8a29e; outline-offset: -1px; border-radius: 2px; }
+html.dark input[type='checkbox']:checked { outline-color: #34d399; }
+/* Aktive Knöpfe und Chips (grün) mit hellem Rand, inaktive mit sichtbarem Rand */
+html.dark .bg-emerald-700 { box-shadow: 0 0 0 1px #6ee7b7; }
+html.dark .rounded-full.border { border-color: #78716c; }
+html.dark .rounded-full.border.bg-emerald-700 { border-color: #6ee7b7; }
+/* Ausgewählte Zeilen und Karten */
+html.dark .ring-emerald-700 { --tw-ring-color: #34d399; }
+html.dark .bg-emerald-50 { background-color: rgb(16 185 129 / 0.18); }
+html.dark .border-stone-200 { border-color: #44403c; }
+html.dark .focus\:border-emerald-600:focus { border-color: #34d399; }
+html.dark input.bg-amber-50 { background-color: rgb(245 158 11 / 0.18); }
+html.dark .border-amber-400 { border-color: #f59e0b; }
