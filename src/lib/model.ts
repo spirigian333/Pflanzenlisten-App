@@ -37,6 +37,8 @@ export interface Position {
   flaecheM2?: number
   stkProM2?: number
   stueckDirekt?: number
+  /** Herkunft von Stk/m²: iGarten-Pflanzabstand, Roth-Angabe, Schätzung nach Höhe oder von Hand. */
+  stkQuelle?: 'igarten' | 'roth' | 'schaetzung' | 'manuell'
   angebot: Angebot
   /** Überschreibt die Blütenfarbe aus iGarten (Name aus der Farbpalette). */
   farbe?: string
@@ -59,7 +61,45 @@ export interface Projekt {
   /** Eigene Erklärtexte zu Qualitätskürzeln (überschreiben die eingebauten). */
   qualitaetsTexte: Record<string, string>
   positionen: Position[]
+  standort?: Standort
+  farbkonzept?: Farbkonzept
   geaendert: string
+}
+
+/** Standortbeschreibung für den Assistenten. Bitmasken wie in iGarten, 0 = egal. */
+export interface Standort {
+  licht: number
+  feuchte: number
+  lebensbereich: number
+  maxHoehe?: number // m, gilt für Stauden und Gräser
+  ph: number
+  naehrstoffe: number
+  zone?: number // Winterhärtezone, Mittelland etwa 7
+  salz: boolean
+  oeffentlich: boolean // keine giftigen Pflanzen
+  nurHeimisch: boolean
+  immergruen: boolean
+  mitGehoelzen: boolean
+}
+
+export const LEERER_STANDORT: Standort = {
+  licht: 0,
+  feuchte: 0,
+  lebensbereich: 0,
+  ph: 0,
+  naehrstoffe: 0,
+  zone: 7,
+  salz: false,
+  oeffentlich: false,
+  nurHeimisch: false,
+  immergruen: false,
+  mitGehoelzen: false,
+}
+
+/** Farbkonzept: erlaubte iGarten-Farbklassen (Bits). Weiss, Grün und Beige gelten als neutral. */
+export interface Farbkonzept {
+  vorlage: string
+  klassen: number[]
 }
 
 export function neueId(): string {

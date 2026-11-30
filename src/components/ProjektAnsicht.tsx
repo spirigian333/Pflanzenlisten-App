@@ -1,20 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type MiniSearch from 'minisearch'
-import { berechneSummen, chf, stkProM2AusAbstand } from '../lib/berechnung'
+import { berechneSummen, chf } from '../lib/berechnung'
 import { erzeugeCsv } from '../lib/csv'
 import type { IgartenDaten } from '../lib/daten'
 import { dateiname, excelBuffer } from '../lib/excel'
 import { kategorien, type Pflanze } from '../lib/igarten'
 import { erzeugeKuerzel } from '../lib/kuerzel'
 import { gruppiere } from '../lib/liste'
-import { neueId, type Position, type Projekt } from '../lib/model'
+import { neueId, type Gruppe, type Position, type Projekt } from '../lib/model'
+import { stkVorschlag } from '../lib/menge'
+import { hatAbfrage, preisStatus, ROTH } from '../lib/preise'
 import { qualitaetsText, erklaereQualitaet } from '../lib/qualitaet'
 import { herunterladen, projektAlsJson, speichereProjekt } from '../lib/speicher'
 import { gruppeVorschlag } from '../lib/suche'
 import { TextFeld, ZahlFeld } from './Felder'
+import Assistent from './Assistent'
+import FarbkonzeptAnsicht from './FarbkonzeptAnsicht'
 import Kalender from './Kalender'
 import Liste from './Liste'
 import Suche from './Suche'
+import { usePreise } from './usePreise'
 
 export default function ProjektAnsicht({
   start,
@@ -27,7 +32,9 @@ export default function ProjektAnsicht({
   index: MiniSearch<Pflanze>
   onSchliessen: () => void
 }) {
-  const [projekt, setProjekt] = useState(start)
+  const [projekt, setProjekt] = useState(() => mitStk(start, daten.pflanzen))
+  const [links, setLinks] = useState<'suche' | 'assistent'>('suche')
+  const [alleLieferant, setAlleLieferant] = useState('')
   const [einstellungen, setEinstellungen] = useState(false)
   const [exportiert, setExportiert] = useState<string>()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -43,20 +50,23 @@ export default function ProjektAnsicht({
   const aenderePos = (id: string, x: Partial<Position>) =>
     setProjekt((p) => ({ ...p, positionen: p.positionen.map((ps) => (ps.id === id ? { ...ps, ...x } : ps)) }))
 
-  function hinzufuegen(pf: Pflanze) {
+  const { preise, nochmals } = usePreise(projekt, daten.pflanzen, setProjekt)
+
+  function hinzufuegen(pf: Pflanze, gruppe?: Gruppe) {
     setProjekt((p) => {
       const gehoelz = kategorien(pf).has('gehoelze')
-      const stk = stkProM2AusAbstand(pf.pflanzabstandCm)
+      const vorschlag = gehoelz ? undefined : stkVorschlag(pf)
       const letzter = p.positionen.at(-1)?.angebot.lieferant ?? ''
       const pos: Position = {
         id: neueId(),
         plantId: pf.id,
         kuerzel: erzeugeKuerzel(pf.gattung, pf.art, p.positionen.map((x) => x.kuerzel), p.kuerzelStil),
-        gruppe: gruppeVorschlag(pf),
+        gruppe: gruppe ?? gruppeVorschlag(pf),
         bereich: p.positionen.at(-1)?.bereich ?? '',
-        mengenmodus: gehoelz || !stk ? 'stueck' : 'flaeche',
-        stkProM2: stk,
-        stueckDirekt: gehoelz || !stk ? 1 : undefined,
+        mengenmodus: gehoelz ? 'stueck' : 'flaeche',
+        stkProM2: vorschlag?.stk,
+        stkQuelle: vorschlag?.quelle,
+        stueckDirekt: gehoelz ? 1 : undefined,
         angebot: { lieferant: letzter, qualitaet: gehoelz ? '' : 'T', quelle: 'manuell' },
       }
       return { ...p, positionen: [...p.positionen, pos] }
@@ -89,6 +99,17 @@ export default function ProjektAnsicht({
     })
   }
 
+  function lieferantFuerAlle() {
+    const l = alleLieferant.trim()
+    if (!l) return
+    setProjekt((p) => ({ ...p, positionen: p.positionen.map((ps) => ({ ...ps, angebot: { ...ps.angebot, lieferant: l } })) }))
+  }
+
+  // Positionen, die der gewählte Lieferant nicht führt
+  const fehlend = projekt.positionen.filter((ps) => hatAbfrage(ps.angebot.lieferant) && preise[ps.plantId]?.ergebnis && !preise[ps.plantId]!.ergebnis!.gefunden)
+  const qFehlt = projekt.positionen.filter((ps) => preisStatus(ps, preise[ps.plantId]?.ergebnis, false, false) === 'qualitaet_fehlt')
+  const ladend = projekt.positionen.filter((ps) => hatAbfrage(ps.angebot.lieferant) && (!preise[ps.plantId] || preise[ps.plantId]!.laden)).length
+
   async function excel() {
     const buf = await excelBuffer(projekt, daten.pflanzen)
     herunterladen(buf, dateiname(projekt, 'xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -103,8 +124,29 @@ export default function ProjektAnsicht({
 
   return (
     <div className="grid grid-cols-1 gap-4 p-4 lg:grid-cols-[360px_1fr]">
-      <aside className="lg:sticky lg:top-4 lg:h-[calc(100vh-6rem)]">
-        <Suche index={index} pflanzen={daten.pflanzen} codes={daten.codes} imProjekt={imProjekt} onHinzufuegen={hinzufuegen} />
+      <aside className="flex flex-col lg:sticky lg:top-4 lg:h-[calc(100vh-6rem)]">
+        <div className="mb-2 flex gap-1 text-sm">
+          <button className={`flex-1 rounded px-2 py-1 ${links === 'suche' ? 'bg-emerald-700 text-white' : 'bg-white hover:bg-stone-100'}`} onClick={() => setLinks('suche')}>
+            Suche
+          </button>
+          <button className={`flex-1 rounded px-2 py-1 ${links === 'assistent' ? 'bg-emerald-700 text-white' : 'bg-white hover:bg-stone-100'}`} onClick={() => setLinks('assistent')}>
+            Standort-Assistent
+          </button>
+        </div>
+        <div className="min-h-0 flex-1">
+          {links === 'suche' ? (
+            <Suche index={index} pflanzen={daten.pflanzen} codes={daten.codes} imProjekt={imProjekt} onHinzufuegen={(p) => hinzufuegen(p)} />
+          ) : (
+            <Assistent
+              projekt={projekt}
+              alle={daten.liste}
+              pflanzen={daten.pflanzen}
+              codes={daten.codes}
+              onStandort={(standort) => aendere({ standort })}
+              onHinzufuegen={hinzufuegen}
+            />
+          )}
+        </div>
       </aside>
 
       <main className="min-w-0 space-y-4">
@@ -133,6 +175,27 @@ export default function ProjektAnsicht({
             </button>
           </div>
           {exportiert && <p className="mt-1 text-xs text-emerald-800">{exportiert}</p>}
+          {projekt.positionen.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded bg-stone-50 p-2 text-xs">
+              <span className="font-medium">Lieferant für alle Pflanzen</span>
+              <input className="feld w-44" list="lieferanten" placeholder={ROTH} value={alleLieferant} onChange={(e) => setAlleLieferant(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && lieferantFuerAlle()} />
+              <button className="knopf" onClick={lieferantFuerAlle} disabled={!alleLieferant.trim()}>
+                Für alle übernehmen
+              </button>
+              {ladend > 0 && <span className="text-stone-500">Preise werden abgefragt ({ladend}) …</span>}
+              {fehlend.length > 0 && (
+                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900">
+                  {fehlend.length} {fehlend.length === 1 ? 'Pflanze' : 'Pflanzen'} nicht bei {ROTH}: {fehlend.map((f) => f.kuerzel).join(', ')}
+                </span>
+              )}
+              {qFehlt.length > 0 && (
+                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900">Qualität nicht lieferbar: {qFehlt.map((f) => `${f.kuerzel} (${f.angebot.qualitaet})`).join(', ')}</span>
+              )}
+              {alleLieferant.trim() && !hatAbfrage(alleLieferant) && (
+                <span className="text-stone-500">Für diesen Lieferanten gibt es keine automatische Preisabfrage, Preise bitte von Hand eintragen.</span>
+              )}
+            </div>
+          )}
           <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
             <label>
               Ort
@@ -230,6 +293,8 @@ export default function ProjektAnsicht({
         <Liste
           projekt={projekt}
           gruppen={gruppen}
+          preise={preise}
+          onNochmals={nochmals}
           onAendern={aenderePos}
           onEntfernen={(id) => setProjekt((p) => ({ ...p, positionen: p.positionen.filter((x) => x.id !== id) }))}
           onVerschieben={verschieben}
@@ -254,7 +319,22 @@ export default function ProjektAnsicht({
         )}
 
         <Kalender gruppen={gruppen} />
+
+        <FarbkonzeptAnsicht projekt={projekt} pflanzen={daten.pflanzen} onKonzept={(farbkonzept) => aendere({ farbkonzept })} />
       </main>
     </div>
   )
+}
+
+/** Ältere Projekte: fehlende Stk/m² bei Stauden ergänzen (iGarten-Pflanzabstand, sonst Schätzung). */
+function mitStk(p: Projekt, pflanzen: Map<number, Pflanze>): Projekt {
+  let geaendert = false
+  const positionen = p.positionen.map((ps) => {
+    const pf = pflanzen.get(ps.plantId)
+    if (ps.stkProM2 !== undefined || !pf || kategorien(pf).has('gehoelze')) return ps
+    const v = stkVorschlag(pf)
+    geaendert = true
+    return { ...ps, stkProM2: v.stk, stkQuelle: v.quelle }
+  })
+  return geaendert ? { ...p, positionen } : p
 }

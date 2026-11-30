@@ -1,8 +1,11 @@
-import { berechneZeile, chf, stkProM2AusAbstand } from '../lib/berechnung'
+import { berechneZeile, chf } from '../lib/berechnung'
 import { PALETTE } from '../lib/farben'
 import type { ListenGruppe } from '../lib/liste'
 import { GRUPPEN, type Gruppe, type Position, type Projekt } from '../lib/model'
+import { stkVorschlag } from '../lib/menge'
+import { preisStatus, ROTH } from '../lib/preise'
 import { qualitaetsText } from '../lib/qualitaet'
+import type { PreisZustand } from './usePreise'
 import { TextFeld, ZahlFeld } from './Felder'
 
 const QUALITAETEN = ['T', 'T1.5', 'C2', 'C3', 'C5', 'C7', 'C15', 'P9', 'LBU 60/100', 'LBU 100/125', 'LBU 60/100 (WR)', 'HEB 100/125', 'MB 100/125', 'MSTB 200/225', 'HOB 12/14', 'HOB 14/16', 'HOB 16/18', 'HOC 14/16']
@@ -10,12 +13,16 @@ const QUALITAETEN = ['T', 'T1.5', 'C2', 'C3', 'C5', 'C7', 'C15', 'P9', 'LBU 60/1
 export default function Liste({
   projekt,
   gruppen,
+  preise,
+  onNochmals,
   onAendern,
   onEntfernen,
   onVerschieben,
 }: {
   projekt: Projekt
   gruppen: ListenGruppe[]
+  preise: Record<number, PreisZustand>
+  onNochmals: (plantId: number) => void
   onAendern: (id: string, x: Partial<Position>) => void
   onEntfernen: (id: string) => void
   onVerschieben: (id: string, richtung: -1 | 1) => void
@@ -38,7 +45,7 @@ export default function Liste({
         ))}
       </datalist>
       <datalist id="lieferanten">
-        {['Roth Pflanzen AG', 'Hauenstein AG', 'Zulauf AG', ...lieferanten].filter((x, i, a) => a.indexOf(x) === i).map((l) => (
+        {[ROTH, 'Hauenstein AG', 'Zulauf AG', ...lieferanten].filter((x, i, a) => a.indexOf(x) === i).map((l) => (
           <option key={l} value={l} />
         ))}
       </datalist>
@@ -72,7 +79,20 @@ export default function Liste({
             {g.zeilen.map((z) => {
               const p = z.pos
               const calc = berechneZeile(p, projekt)
-              const abstandStk = stkProM2AusAbstand(z.pflanze?.pflanzabstandCm)
+              const vorschlag = z.pflanze ? stkVorschlag(z.pflanze) : undefined
+              const pz = preise[p.plantId]
+              const status = preisStatus(p, pz?.ergebnis, !!pz?.laden, !!pz?.fehler)
+              const problem = status === 'nicht_im_sortiment' || status === 'qualitaet_fehlt'
+              const stkInfo =
+                p.stkQuelle === 'igarten' || (p.stkQuelle === undefined && vorschlag?.quelle === 'igarten' && p.stkProM2 === vorschlag.stk)
+                  ? `iGarten, Abstand ${z.pflanze?.pflanzabstandCm} cm`
+                  : p.stkQuelle === 'roth'
+                    ? 'Angabe Roth'
+                    : p.stkQuelle === 'schaetzung'
+                      ? 'geschätzt nach Höhe'
+                      : p.stkProM2 !== undefined
+                        ? 'von Hand'
+                        : ''
               const qText = qualitaetsText(p.angebot.qualitaet ?? '', projekt.qualitaetsTexte)
               const hinweise = [
                 calc.preisFehlt && 'Preis fehlt',
@@ -81,7 +101,7 @@ export default function Liste({
                 p.mengenmodus === 'flaeche' && !p.stkProM2 && 'Stk/m² fehlt',
               ].filter(Boolean) as string[]
               return (
-                <tr key={p.id} className="border-t border-stone-100 align-top">
+                <tr key={p.id} className={`border-t border-stone-100 align-top ${problem ? 'bg-amber-50 outline outline-1 -outline-offset-1 outline-amber-300' : ''}`}>
                   <td className="px-2 py-1">
                     <TextFeld className="w-16" wert={p.kuerzel} onWert={(kuerzel) => onAendern(p.id, { kuerzel })} />
                   </td>
@@ -106,7 +126,9 @@ export default function Liste({
                     <div className="mb-1 flex gap-1 text-xs">
                       <button
                         className={`rounded px-1.5 ${p.mengenmodus === 'flaeche' ? 'bg-emerald-700 text-white' : 'bg-stone-100'}`}
-                        onClick={() => onAendern(p.id, { mengenmodus: 'flaeche', stkProM2: p.stkProM2 ?? abstandStk })}
+                        onClick={() =>
+                          onAendern(p.id, p.stkProM2 !== undefined || !vorschlag ? { mengenmodus: 'flaeche' } : { mengenmodus: 'flaeche', stkProM2: vorschlag.stk, stkQuelle: vorschlag.quelle })
+                        }
                       >
                         m² × Stk/m²
                       </button>
@@ -118,17 +140,20 @@ export default function Liste({
                       </button>
                     </div>
                     {p.mengenmodus === 'flaeche' ? (
+                      <>
                       <div className="flex items-center gap-1 text-xs">
                         <ZahlFeld className="w-16" wert={p.flaecheM2} onWert={(n) => onAendern(p.id, { flaecheM2: n })} placeholder="m²" title="Fläche in m²" />
                         ×
                         <ZahlFeld
-                          className={`w-14 ${abstandStk !== undefined && p.stkProM2 !== abstandStk ? 'bg-amber-50' : ''}`}
+                          className={`w-14 ${p.stkQuelle === 'schaetzung' ? 'bg-amber-50' : ''}`}
                           wert={p.stkProM2}
-                          onWert={(n) => onAendern(p.id, { stkProM2: n })}
+                          onWert={(n) => onAendern(p.id, { stkProM2: n, stkQuelle: 'manuell' })}
                           placeholder="Stk/m²"
-                          title={abstandStk !== undefined ? `iGarten: ${abstandStk} Stk/m² (Pflanzabstand ${z.pflanze?.pflanzabstandCm} cm)` : 'Kein Pflanzabstand in iGarten'}
+                          title={vorschlag ? `Vorschlag: ${vorschlag.stk} Stk/m² (${vorschlag.quelle === 'igarten' ? 'iGarten-Pflanzabstand' : 'Schätzung nach Wuchshöhe'})` : undefined}
                         />
                       </div>
+                      {stkInfo && <div className="mt-0.5 text-right text-[11px] text-stone-500">Stk/m²: {stkInfo}</div>}
+                      </>
                     ) : (
                       <ZahlFeld className="w-16" wert={p.stueckDirekt} onWert={(n) => onAendern(p.id, { stueckDirekt: n })} placeholder="Stk" />
                     )}
@@ -137,7 +162,7 @@ export default function Liste({
                   <td className="px-2 py-1">
                     <TextFeld
                       className="w-32"
-                      list="qualitaeten"
+                      list={status === 'ok' ? `q-${p.id}` : 'qualitaeten'}
                       placeholder="Qualität"
                       title={qText}
                       wert={p.angebot.qualitaet ?? ''}
@@ -150,6 +175,36 @@ export default function Liste({
                       wert={p.angebot.lieferant ?? ''}
                       onWert={(lieferant) => onAendern(p.id, { angebot: { ...p.angebot, lieferant } })}
                     />
+                    {status === 'laden' && <div className="mt-0.5 text-[11px] text-stone-500">Preis wird abgefragt …</div>}
+                    {status === 'fehler' && (
+                      <div className="mt-0.5 max-w-[10rem] text-[11px] text-red-700">Abfrage fehlgeschlagen: {pz?.fehler}{' '}
+                        <button className="underline" onClick={() => onNochmals(p.plantId)}>
+                          Nochmals
+                        </button>
+                      </div>
+                    )}
+                    {status === 'nicht_im_sortiment' && <div className="mt-0.5 max-w-[10rem] text-[11px] font-semibold text-amber-800">Nicht im Sortiment von {p.angebot.lieferant}</div>}
+                    {status === 'qualitaet_fehlt' && (
+                      <div className="mt-0.5 max-w-[11rem] text-[11px] text-amber-800">
+                        <span className="font-semibold">{p.angebot.qualitaet} gibt es nicht.</span> Verfügbar:
+                        <div className="flex flex-wrap gap-1">
+                          {pz!.ergebnis!.angebote.slice(0, 8).map((a) => (
+                            <button key={a.qualitaet} className="rounded bg-white px-1 underline hover:bg-amber-100" title={a.qualitaetText} onClick={() => onAendern(p.id, { angebot: { ...p.angebot, qualitaet: a.qualitaet } })}>
+                              {a.qualitaet} {a.preisCHF.toFixed(2)}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {status === 'ok' && pz?.ergebnis && (
+                      <datalist id={`q-${p.id}`}>
+                        {pz.ergebnis.angebote.map((a) => (
+                          <option key={a.qualitaet} value={a.qualitaet}>
+                            {a.preisCHF.toFixed(2)} CHF
+                          </option>
+                        ))}
+                      </datalist>
+                    )}
                   </td>
                   <td className="px-2 py-1 text-right">
                     <ZahlFeld
@@ -158,6 +213,18 @@ export default function Liste({
                       onWert={(n) => onAendern(p.id, { angebot: { ...p.angebot, preisCHF: n, stand: new Date().toISOString().slice(0, 10), quelle: 'manuell' } })}
                       placeholder="CHF"
                     />
+                    {p.angebot.quelle === 'adapter' && p.angebot.preisCHF !== undefined && (
+                      <div className="text-[11px] text-stone-500">
+                        {p.angebot.url ? (
+                          <a className="underline" href={p.angebot.url} target="_blank" rel="noreferrer">
+                            Roth
+                          </a>
+                        ) : (
+                          'Roth'
+                        )}
+                        {p.angebot.stand && `, ${new Date(p.angebot.stand).toLocaleDateString('de-CH')}`}
+                      </div>
+                    )}
                     {calc.rabatt > 0 && <div className="text-xs text-stone-500">−{Math.round(calc.rabatt * 1000) / 10} %</div>}
                   </td>
                   <td className="px-2 py-1 text-right tabular-nums">{chf(calc.total)}</td>

@@ -6,6 +6,7 @@ import { mkdir, readFile, writeFile, stat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { rothSuche } from './roth'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CACHE_DIR = path.join(ROOT, '.cache', 'igarten')
@@ -91,6 +92,21 @@ app.get('/api/status', async (_req, res) => {
     groesse = (await stat(path.join(CACHE_DIR, 'daten_de.json'))).size
   } catch {}
   res.json({ igarten: meta ? { ...meta, groesse } : null })
+})
+
+// Preisabfrage Roth Pflanzen AG für eine einzelne Pflanze (mit Cache, siehe server/roth.ts)
+app.get('/api/preise/roth', async (req, res) => {
+  const name = String(req.query.name ?? '').trim()
+  if (!name) {
+    res.status(400).json({ fehler: 'Name fehlt' })
+    return
+  }
+  const syn = ([] as unknown[]).concat(req.query.syn ?? []).map(String).filter(Boolean).slice(0, 3)
+  try {
+    res.json(await rothSuche(path.join(ROOT, '.cache'), name, syn, req.query.neu === '1'))
+  } catch (err) {
+    res.status(502).json({ fehler: `Roth Pflanzen nicht erreichbar: ${(err as Error).message}` })
+  }
 })
 
 if (process.argv.includes('--static')) {

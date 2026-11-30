@@ -39,6 +39,9 @@ export interface Pflanze {
   invasiv: number
   winterhaerte?: { von: number; bis: number }
   pflanzabstandCm?: number
+  ph: number // Bitmaske 1 sauer, 2 neutral, 4 kalkhaltig
+  naehrstoffe: number // Bitmaske 1 sehr arm … 16 sehr reich
+  salz: boolean
   roh: RohPflanze
 }
 
@@ -150,6 +153,9 @@ export function decodePflanze(r: RohPflanze): Pflanze {
     invasiv: zahl(r.invasiv) ?? 0,
     winterhaerte: whzVon ? { von: whzVon, bis: whzBis ?? whzVon } : undefined,
     pflanzabstandCm: zahl(r.pflanzabstand) || undefined,
+    ph: zahl(r.saeuregehalt) ?? 0,
+    naehrstoffe: zahl(r.naehrstoffe) ?? 0,
+    salz: zahl(r.salzvertraeglichkeit) === 1,
     roh: r,
   }
 }
