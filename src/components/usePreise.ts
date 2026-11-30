@@ -24,7 +24,7 @@ export function usePreise(
   const angewendet = useRef(new Map<string, string>()) // Position → «Lieferant|Qualität» beim letzten Übernehmen
 
   // 1) fehlende Abfragen starten (kurz verzögert, damit beim Tippen nicht jede Taste eine Abfrage auslöst)
-  const offen = [...new Set(projekt.positionen.filter((p) => hatAbfrage(p.angebot.lieferant)).map((p) => p.plantId))].filter(
+  const offen = [...new Set(projekt.positionen.filter((p) => hatAbfrage(p.angebot.lieferant) || projekt.vergleich?.lieferanten.some(hatAbfrage)).map((p) => p.plantId))].filter(
     (id) => !angefragt.current.has(id),
   )
   const offenKey = offen.join(',')

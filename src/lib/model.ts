@@ -36,6 +36,7 @@ export interface Position {
   mengenmodus: Mengenmodus
   flaecheM2?: number
   stkProM2?: number
+  vergleichPreise?: Record<string, number> // Kostenvergleich: Stückpreis je Lieferant (von Hand)
   bild?: string // gewähltes iGarten-Bild (Dateiname), sonst nach Bildtyp des Projekts
   stueckDirekt?: number
   /** Herkunft von Stk/m²: iGarten-Pflanzabstand, Roth-Angabe, Schätzung nach Höhe oder von Hand. */
@@ -65,7 +66,31 @@ export interface Projekt {
   standort?: Standort
   farbkonzept?: Farbkonzept
   bilder?: { zeigen: boolean; typ: string }
+  vergleich?: { lieferanten: string[] }
+  plan?: Plan
   geaendert: string
+}
+
+/** Pflanzplan (CAD): Koordinaten in Metern, y nach oben. */
+export interface Plan {
+  beete: Beet[]
+  pflanzen: PlanPflanze[]
+  raster: number // Fangraster in m
+  durchmesser: Record<string, number> // Position → Symboldurchmesser in m (sonst aus Pflanzabstand)
+  hintergrund?: { bild: string; x: number; y: number; breite: number; deckkraft: number; hoeheVerhaeltnis?: number } // Planunterlage (Data-URL), Breite in m
+}
+
+export interface Beet {
+  id: string
+  name: string
+  punkte: [number, number][]
+}
+
+export interface PlanPflanze {
+  id: string
+  posId: string
+  x: number
+  y: number
 }
 
 /** Standortbeschreibung für den Assistenten. Bitmasken wie in iGarten, 0 = egal. */

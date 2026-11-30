@@ -43,6 +43,13 @@ export interface Pflanze {
   naehrstoffe: number // Bitmaske 1 sehr arm … 16 sehr reich
   salz: boolean
   bilder: Bild[]
+  pflege: string // Pflegetext aus iGarten (mit [Glossar]-Klammern)
+  frucht?: { von: number; bis: number }
+  fruchtschmuck: boolean
+  herbstfaerbung: boolean
+  rindeZierwert: boolean
+  bluetenform: number // Bitmaske 1 radförmig … 32 lippenartig
+  zuechtung: boolean // Sorte oder Cultivar (keine Wildform)
   roh: RohPflanze
 }
 
@@ -165,6 +172,13 @@ export function decodePflanze(r: RohPflanze): Pflanze {
     naehrstoffe: zahl(r.naehrstoffe) ?? 0,
     salz: zahl(r.salzvertraeglichkeit) === 1,
     bilder: decodeBilder(r.images),
+    pflege: typeof r.pflege === 'string' ? r.pflege : '',
+    frucht: monat(r.fruchtbeginn) ? { von: monat(r.fruchtbeginn)!, bis: monat(r.fruchtende) ?? monat(r.fruchtbeginn)! } : undefined,
+    fruchtschmuck: ((zahl(r.fruchtschmuck) ?? 0) & 1) === 1,
+    herbstfaerbung: (zahl(r.herbstfaerbung) ?? 0) > 0,
+    rindeZierwert: (zahl(r.zierwertrinde) ?? 0) > 0,
+    bluetenform: zahl(r.bluetenform) ?? 0,
+    zuechtung: !!sorte || ((zahl(r.heimat) ?? 0) & 1) === 1,
     roh: r,
   }
 }

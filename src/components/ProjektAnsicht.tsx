@@ -16,10 +16,26 @@ import { gruppeVorschlag } from '../lib/suche'
 import { TextFeld, ZahlFeld } from './Felder'
 import Assistent from './Assistent'
 import FarbkonzeptAnsicht from './FarbkonzeptAnsicht'
+import Jahresaspekt from './Jahresaspekt'
 import Kalender from './Kalender'
+import Kostenvergleich from './Kostenvergleich'
+import OekowertAnsicht from './OekowertAnsicht'
+import Pflanzplan from './Pflanzplan'
+import Pflegeplan from './Pflegeplan'
+import Vorlagen from './Vorlagen'
 import Liste from './Liste'
 import Suche from './Suche'
 import { usePreise } from './usePreise'
+
+type Tab = 'liste' | 'plan' | 'aspekt' | 'pflege' | 'kosten' | 'oeko'
+const TABS: [Tab, string][] = [
+  ['liste', 'Liste'],
+  ['plan', 'Pflanzplan (CAD)'],
+  ['aspekt', 'Jahresaspekt'],
+  ['pflege', 'Pflegeplan'],
+  ['kosten', 'Kostenvergleich'],
+  ['oeko', 'Ökowert'],
+]
 
 export default function ProjektAnsicht({
   start,
@@ -36,6 +52,8 @@ export default function ProjektAnsicht({
   const [links, setLinks] = useState<'suche' | 'assistent'>('suche')
   const [alleLieferant, setAlleLieferant] = useState('')
   const [einstellungen, setEinstellungen] = useState(false)
+  const [vorlagen, setVorlagen] = useState(false)
+  const [tab, setTab] = useState<Tab>('liste')
   const [exportiert, setExportiert] = useState<string>()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
@@ -141,8 +159,8 @@ export default function ProjektAnsicht({
   const qualitaeten = [...new Set(projekt.positionen.map((p) => p.angebot.qualitaet?.trim()).filter(Boolean))] as string[]
 
   return (
-    <div className="grid grid-cols-1 gap-4 p-4 lg:grid-cols-[360px_1fr]">
-      <aside className="flex flex-col lg:sticky lg:top-4 lg:h-[calc(100vh-6rem)]">
+    <div className={`grid grid-cols-1 gap-4 p-4 ${tab === 'plan' ? '' : 'lg:grid-cols-[360px_1fr]'}`}>
+      <aside className={`flex flex-col lg:sticky lg:top-4 lg:h-[calc(100vh-6rem)] ${tab === 'plan' ? 'hidden' : ''}`}>
         <div className="mb-2 flex gap-1 text-sm">
           <button className={`flex-1 rounded px-2 py-1 ${links === 'suche' ? 'bg-emerald-700 text-white' : 'bg-white hover:bg-stone-100'}`} onClick={() => setLinks('suche')}>
             Suche
@@ -187,6 +205,9 @@ export default function ProjektAnsicht({
             </button>
             <button className="knopf" onClick={() => herunterladen(projektAlsJson(projekt), `${projekt.name}.pflanzenliste.json`, 'application/json')}>
               Sichern (.json)
+            </button>
+            <button className="knopf" onClick={() => setVorlagen(!vorlagen)}>
+              Vorlagen
             </button>
             <button className="knopf" onClick={() => setEinstellungen(!einstellungen)}>
               Einstellungen
@@ -268,6 +289,20 @@ export default function ProjektAnsicht({
           </div>
         </section>
 
+        {vorlagen && <Vorlagen projekt={projekt} pflanzen={daten.pflanzen} onProjekt={setProjekt} />}
+
+        <nav className="flex flex-wrap gap-1 border-b border-stone-200 text-sm">
+          {TABS.map(([k, t]) => (
+            <button
+              key={k}
+              onClick={() => setTab(k)}
+              className={`-mb-px rounded-t border px-3 py-1.5 ${tab === k ? 'border-stone-200 border-b-white bg-white font-semibold' : 'border-transparent text-stone-600 hover:text-stone-900'}`}
+            >
+              {t}
+            </button>
+          ))}
+        </nav>
+
         {einstellungen && (
           <section className="space-y-3 rounded border border-stone-200 bg-white p-3 text-sm">
             <div>
@@ -332,37 +367,46 @@ export default function ProjektAnsicht({
           </section>
         )}
 
-        <Liste
-          projekt={projekt}
-          gruppen={gruppen}
-          preise={preise}
-          onNochmals={nochmals}
-          onAendern={aenderePos}
-          onEntfernen={(id) => setProjekt((p) => ({ ...p, positionen: p.positionen.filter((x) => x.id !== id) }))}
-          onVerschieben={verschieben}
-        />
-
-        {projekt.positionen.length > 0 && (
-          <section className="ml-auto w-full max-w-sm rounded border border-stone-200 bg-white p-3 text-sm tabular-nums">
-            <div className="flex justify-between">
-              <span>Summe Pflanzenlieferung exkl. MwSt.</span>
-              <span>{chf(summen.summe)}</span>
-            </div>
-            <div className="flex justify-between text-stone-600">
-              <span>zuzüglich MwSt. {projekt.mwstProzent} %</span>
-              <span>{chf(summen.mwst)}</span>
-            </div>
-            <div className="mt-1 flex justify-between border-t border-b-4 border-double border-stone-700 py-1 font-semibold">
-              <span>Total inkl. MwSt. (CHF)</span>
-              <span>{chf(summen.totalInkl)}</span>
-            </div>
-            <div className="mt-1 text-xs text-stone-500">{summen.stueckTotal} Pflanzen</div>
-          </section>
+        {tab === 'liste' && (
+          <>
+          <Liste
+            projekt={projekt}
+            gruppen={gruppen}
+            preise={preise}
+            onNochmals={nochmals}
+            onAendern={aenderePos}
+            onEntfernen={(id) => setProjekt((p) => ({ ...p, positionen: p.positionen.filter((x) => x.id !== id) }))}
+            onVerschieben={verschieben}
+          />
+  
+          {projekt.positionen.length > 0 && (
+            <section className="ml-auto w-full max-w-sm rounded border border-stone-200 bg-white p-3 text-sm tabular-nums">
+              <div className="flex justify-between">
+                <span>Summe Pflanzenlieferung exkl. MwSt.</span>
+                <span>{chf(summen.summe)}</span>
+              </div>
+              <div className="flex justify-between text-stone-600">
+                <span>zuzüglich MwSt. {projekt.mwstProzent} %</span>
+                <span>{chf(summen.mwst)}</span>
+              </div>
+              <div className="mt-1 flex justify-between border-t border-b-4 border-double border-stone-700 py-1 font-semibold">
+                <span>Total inkl. MwSt. (CHF)</span>
+                <span>{chf(summen.totalInkl)}</span>
+              </div>
+              <div className="mt-1 text-xs text-stone-500">{summen.stueckTotal} Pflanzen</div>
+            </section>
+          )}
+  
+          <Kalender gruppen={gruppen} />
+  
+          <FarbkonzeptAnsicht projekt={projekt} pflanzen={daten.pflanzen} onKonzept={(farbkonzept) => aendere({ farbkonzept })} />
+          </>
         )}
-
-        <Kalender gruppen={gruppen} />
-
-        <FarbkonzeptAnsicht projekt={projekt} pflanzen={daten.pflanzen} onKonzept={(farbkonzept) => aendere({ farbkonzept })} />
+        {tab === 'aspekt' && <Jahresaspekt projekt={projekt} pflanzen={daten.pflanzen} />}
+        {tab === 'pflege' && <Pflegeplan projekt={projekt} pflanzen={daten.pflanzen} />}
+        {tab === 'kosten' && <Kostenvergleich projekt={projekt} pflanzen={daten.pflanzen} preise={preise} onProjekt={setProjekt} />}
+        {tab === 'oeko' && <OekowertAnsicht projekt={projekt} pflanzen={daten.pflanzen} />}
+        {tab === 'plan' && <Pflanzplan projekt={projekt} pflanzen={daten.pflanzen} onProjekt={setProjekt} />}
       </main>
     </div>
   )

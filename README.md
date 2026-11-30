@@ -35,6 +35,18 @@ Dann im Browser <http://localhost:5173> öffnen. Beim ersten Start lädt der lok
 - **Farbkonzept**: Vorlagen (Ton in Ton, Komplementär, Weisser Garten …), Farbwirkung pro Monat, Blühlücken, unpassende Pflanzen
 - **Bilder** aus iGarten (Vorschaubilder): Bildtyp für alle wählen (Habitus, Blüte, Blatt …), pro Pflanze änderbar, im Excel als Spalte «Bild»
 - **Dunkelmodus** (Knopf oben rechts)
+- **Pflanzplan (CAD)**: Beete als Polygon oder Rechteck zeichnen (Längen tippen, 45°-Fang, Raster), Pflanzen einzeln, in Reihen
+  oder flächig im Dreiecksverband setzen, Planunterlage laden und einpassen, Rückgängig; Export als DXF (Vectorworks), CSV, SVG
+- **Jahresaspekt**: pro Monat Bilder der Pflanzen, die blühen, fruchten, sich färben oder im Winter Struktur geben
+- **Pflegeplan** aus den iGarten-Pflegehinweisen (Rückschnitt, Teilen, Auslichten, Düngen …), auch als Excel-Blatt
+- **Kostenvergleich** mehrerer Lieferanten mit günstigster Kombination
+- **Ökowert**: einheimisch, Nahrung für Insekten (geschätzt), Blühangebot, Früchte, Wildformen, Neophyten
+- **Vorlagen**: Pflanzenkombinationen speichern und mit neuer Fläche in andere Projekte einfügen
+
+## Start ohne Terminal (Windows)
+
+Einmal `Desktop-Verknuepfung erstellen.bat` doppelklicken. Danach startet die Verknüpfung «Pflanzenliste» auf dem Desktop
+die App: Sie holt Aktualisierungen von GitHub, installiert bei Bedarf Pakete, baut die App und öffnet http://localhost:5174.
 - **Kürzel** automatisch und eindeutig («Ac ca», auf Wunsch «Ac»)
 - **Blütenkalender** in Blütenfarbe, Laubzeit hellgrün; Farbe pro Pflanze anpassbar
 - **Excel-Export** nach Vorlage: Formeln für Stück, Rabatt, Netto, Total, Summe und MwSt., Eingabezellen (gelb) für Rabatt und MwSt.,

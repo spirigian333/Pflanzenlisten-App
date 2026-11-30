@@ -1,6 +1,7 @@
 // Excel-Export nach Ians Vorlage «Pflanzenliste_Staudenplatz.xlsx»:
 // echte Formeln, Gruppenzeilen, farbiger Blütenkalender, Blatt «Legende», A3 quer.
 import ExcelJS from 'exceljs'
+import { MASSNAHME_FARBE, pflegeplan } from './pflege'
 import { berechneSummen, berechneZeile } from './berechnung'
 import { LAUB_HEX, LAUB_NAME, PALETTE } from './farben'
 import type { Pflanze } from './igarten'
@@ -265,6 +266,7 @@ export function erzeugeWorkbook(projekt: Projekt, pflanzen: Map<number, Pflanze>
   }
 
   erzeugeLegende(wb, projekt, verwendeteQualitaeten, verwendeteFarben)
+  erzeugePflegeplan(wb, projekt, pflanzen)
   return wb
 }
 
@@ -325,4 +327,55 @@ export async function excelBuffer(projekt: Projekt, pflanzen: Map<number, Pflanz
 export function dateiname(projekt: Projekt, endung: string): string {
   const n = projekt.name.replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '') || 'Projekt'
   return `Pflanzenliste_${n}.${endung}`
+}
+
+function erzeugePflegeplan(wb: ExcelJS.Workbook, projekt: Projekt, pflanzen: Map<number, Pflanze>) {
+  const zeilen = pflegeplan(projekt, pflanzen)
+  if (!zeilen.length) return
+  const ws = wb.addWorksheet('Pflegeplan', {
+    views: [{ state: 'frozen', xSplit: 2, ySplit: 3 }],
+    pageSetup: { paperSize: 8 as any, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '3:3' },
+  })
+  ws.headerFooter.oddHeader = `&L&"${FONT},Bold"${esc(`Pflegeplan ${projekt.name}`)}&R&"${FONT},Regular"${esc(projekt.untertitel || '')}`
+  ws.headerFooter.oddFooter = `&L&"${FONT},Regular"&8Abgeleitet aus den Pflegehinweisen von iGarten (igarten.ch), Monate als Faustregel Mittelland&C&"${FONT},Regular"Seite &P von &N`
+  ws.getColumn(1).width = 8
+  ws.getColumn(2).width = 32
+  for (let i = 0; i < 12; i++) ws.getColumn(3 + i).width = 13
+  ws.getCell('A1').value = 'Pflegeplan'
+  ws.getCell('A1').font = { name: 'Arial Black', size: 16 }
+  const kopf = ws.getRow(3)
+  ;['Kürzel', 'Pflanze', ...MONATE].forEach((t, i) => {
+    const c = kopf.getCell(i + 1)
+    c.value = t
+    c.font = { name: FONT, size: 10, bold: true }
+    c.fill = FILL(KOPF_HEX)
+    c.alignment = { horizontal: i >= 2 ? 'center' : 'left' }
+    c.border = { bottom: { style: 'medium', color: { argb: 'FF333333' } } }
+  })
+  let r = 4
+  for (const z of zeilen) {
+    const row = ws.getRow(r)
+    row.getCell(1).value = z.kuerzel
+    row.getCell(2).value = z.name
+    row.getCell(2).font = { name: FONT, size: 10, italic: true }
+    row.getCell(1).font = { name: FONT, size: 10 }
+    let maxZeilen = 1
+    for (let m = 1; m <= 12; m++) {
+      const e = z.eintraege.filter((x) => x.monate.includes(m))
+      const c = row.getCell(2 + m)
+      c.border = { left: { style: 'thin', color: { argb: 'FFD0D0D0' } }, bottom: { style: 'hair', color: { argb: 'FFCCCCCC' } } }
+      if (!e.length) continue
+      c.value = e.map((x) => x.massnahme + (x.hinweis && x.massnahme === 'Teilen' ? ` (${x.hinweis})` : '')).join('\n')
+      c.font = { name: FONT, size: 8 }
+      c.alignment = { wrapText: true, vertical: 'top' }
+      c.fill = FILL(MASSNAHME_FARBE[e[0].massnahme])
+      maxZeilen = Math.max(maxZeilen, e.length)
+    }
+    if (!z.eintraege.length) {
+      row.getCell(3).value = 'keine besondere Pflege'
+      row.getCell(3).font = { name: FONT, size: 8, color: { argb: 'FF888888' } }
+    }
+    row.height = Math.max(17, 12 * maxZeilen + 4)
+    r++
+  }
 }
