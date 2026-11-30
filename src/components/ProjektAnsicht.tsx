@@ -153,7 +153,7 @@ export default function ProjektAnsicht({
         </div>
         <div className="min-h-0 flex-1">
           {links === 'suche' ? (
-            <Suche index={index} pflanzen={daten.pflanzen} codes={daten.codes} imProjekt={imProjekt} onHinzufuegen={(p) => hinzufuegen(p)} />
+            <Suche index={index} pflanzen={daten.pflanzen} codes={daten.codes} imProjekt={imProjekt} farbkonzept={projekt.farbkonzept} onHinzufuegen={(p) => hinzufuegen(p)} />
           ) : (
             <Assistent
               projekt={projekt}

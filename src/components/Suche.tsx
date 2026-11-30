@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type MiniSearch from 'minisearch'
 import { KLASSE_NAME, KLASSE_ZU_FARBE, farbeNachName } from '../lib/farben'
 import { FEUCHTE, LICHT, MONATE, formatBluetezeit, formatHoehe, type Codes, type Kategorie, type Pflanze } from '../lib/igarten'
+import type { Farbkonzept } from '../lib/model'
 import { LEERER_FILTER, suche, type Filter } from '../lib/suche'
 import { ZahlFeld } from './Felder'
 
@@ -30,12 +31,14 @@ export default function Suche({
   pflanzen,
   codes,
   imProjekt,
+  farbkonzept,
   onHinzufuegen,
 }: {
   index: MiniSearch<Pflanze>
   pflanzen: Map<number, Pflanze>
   codes: Codes
   imProjekt: Set<number>
+  farbkonzept?: Farbkonzept
   onHinzufuegen: (p: Pflanze) => void
 }) {
   const [f, setF] = useState<Filter>(LEERER_FILTER)
@@ -44,7 +47,7 @@ export default function Suche({
   const set = (x: Partial<Filter>) => setF((alt) => ({ ...alt, ...x }))
   const toggle = (feld: 'licht' | 'feuchte' | 'lebensbereich', bit: number) => set({ [feld]: f[feld] ^ bit })
 
-  const treffer = useMemo(() => suche(index, pflanzen, f), [index, pflanzen, f])
+  const treffer = useMemo(() => suche(index, pflanzen, f, 80, farbkonzept), [index, pflanzen, f, farbkonzept])
   const lebensbereiche = Object.entries(codes.lebensbereich1?.selections ?? {}).map(([b, t]) => [Number(b), t] as const)
   const aktiveFilter = f.licht || f.feuchte || f.lebensbereich || f.nurHeimisch || f.bluehtIm || f.farbe || f.maxHoehe || f.ohneGiftig
 
@@ -76,6 +79,17 @@ export default function Suche({
             {t}
           </Chip>
         ))}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1">
+        {farbkonzept ? (
+          <Chip aktiv={!!f.passtKonzept} onClick={() => set({ passtKonzept: !f.passtKonzept })}>
+            🎨 Passt zum Farbkonzept «{farbkonzept.vorlage}»
+          </Chip>
+        ) : (
+          <span className="text-xs text-stone-400" title="Farbkonzept unter dem Blütenkalender wählen">
+            🎨 Passt zum Farbkonzept (zuerst unten ein Farbkonzept wählen)
+          </span>
+        )}
       </div>
       <button className="mt-2 self-start text-xs text-emerald-800 underline" onClick={() => setMehr(!mehr)}>
         {mehr ? 'Weniger Filter' : 'Weitere Filter'}

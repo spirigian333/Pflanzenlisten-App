@@ -1,3 +1,5 @@
+import { passtZumKonzept } from './farbkonzept'
+import type { Farbkonzept } from './model'
 // Volltextsuche (botanisch, deutsch, Synonyme, Sorte) und Filter.
 import MiniSearch from 'minisearch'
 import { FEUCHTE, kategorien, monateIn, type Kategorie, type Pflanze } from './igarten'
@@ -31,6 +33,7 @@ export interface Filter {
   maxHoehe?: number // m
   ohneGiftig: boolean
   ohneInvasiv: boolean
+  passtKonzept?: boolean // nur Pflanzen, deren Blütenfarben zum Farbkonzept des Projekts passen
 }
 
 export const LEERER_FILTER: Filter = {
@@ -44,7 +47,8 @@ export const LEERER_FILTER: Filter = {
   ohneInvasiv: true,
 }
 
-export function passt(p: Pflanze, f: Filter): boolean {
+export function passt(p: Pflanze, f: Filter, konzept?: Farbkonzept): boolean {
+  if (f.passtKonzept && konzept && !passtZumKonzept(p, konzept)) return false
   if (f.kategorie && !kategorien(p).has(f.kategorie)) return false
   if (f.licht && !(p.licht & f.licht)) return false
   if (f.feuchte && !(p.feuchte & f.feuchte)) return false
@@ -58,7 +62,7 @@ export function passt(p: Pflanze, f: Filter): boolean {
   return true
 }
 
-export function suche(index: MiniSearch<Pflanze>, alle: Map<number, Pflanze>, f: Filter, limit = 80): Pflanze[] {
+export function suche(index: MiniSearch<Pflanze>, alle: Map<number, Pflanze>, f: Filter, limit = 80, konzept?: Farbkonzept): Pflanze[] {
   const q = f.text.trim()
   let treffer: Pflanze[]
   if (q) {
@@ -71,7 +75,7 @@ export function suche(index: MiniSearch<Pflanze>, alle: Map<number, Pflanze>, f:
   }
   const out: Pflanze[] = []
   for (const p of treffer) {
-    if (passt(p, f)) out.push(p)
+    if (passt(p, f, konzept)) out.push(p)
     if (out.length >= limit) break
   }
   return out

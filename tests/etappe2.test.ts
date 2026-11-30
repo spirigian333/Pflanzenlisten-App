@@ -143,3 +143,16 @@ describe('Bilder', () => {
     expect(ws.getCell('K6').formula).toBe('ROUNDUP(I6*J6,0)') // Formeln unverändert
   })
 })
+
+describe('Suchfilter Farbkonzept', () => {
+  it('zeigt nur Pflanzen, die zum Farbkonzept passen', async () => {
+    const { baueIndex, suche, LEERER_FILTER } = await import('../src/lib/suche')
+    const idx = baueIndex(alle)
+    const k = { vorlage: 'Warm', klassen: [4, 8, 16] }
+    const ids = suche(idx, P, { ...LEERER_FILTER, passtKonzept: true }, 80, k).map((p) => p.id)
+    expect(ids).toContain(284) // rot
+    expect(ids).toContain(601) // beige (neutral)
+    expect(ids).not.toContain(291) // rosa/lila
+    expect(suche(idx, P, { ...LEERER_FILTER, passtKonzept: true }, 80).map((p) => p.id)).toContain(291) // ohne Konzept kein Filter
+  })
+})
