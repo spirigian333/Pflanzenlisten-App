@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { berechneZeile, chf } from '../lib/berechnung'
 import { PALETTE } from '../lib/farben'
 import type { ListenGruppe } from '../lib/liste'
@@ -34,6 +35,26 @@ export default function Liste({
   const spalten = mitBild ? 11 : 10
   const bereiche = [...new Set(projekt.positionen.map((p) => p.bereich).filter(Boolean))]
 
+  // Neu hinzugefügte Zeilen kurz aufleuchten lassen und ins Bild holen,
+  // damit man sieht, wo die Pflanze gelandet ist.
+  const bekannt = useRef<Set<string>>(undefined)
+  const tabelle = useRef<HTMLTableElement>(null)
+  const [frisch, setFrisch] = useState<Set<string>>(() => new Set())
+  useEffect(() => {
+    const ids = projekt.positionen.map((p) => p.id)
+    const vorher = bekannt.current
+    bekannt.current = new Set(ids)
+    if (!vorher) return
+    const neu = ids.filter((id) => !vorher.has(id))
+    if (!neu.length) return
+    setFrisch(new Set(neu))
+    const zeile = tabelle.current?.querySelector<HTMLElement>(`[data-pos="${neu[0]}"]`)
+    const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches
+    zeile?.scrollIntoView({ block: 'nearest', behavior: ruhig ? 'auto' : 'smooth' })
+    const t = window.setTimeout(() => setFrisch(new Set()), 1600)
+    return () => window.clearTimeout(t)
+  }, [projekt.positionen])
+
   if (gruppen.length === 0)
     return (
       <div className="rounded border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-stone-500">
@@ -58,7 +79,7 @@ export default function Liste({
           <option key={b} value={b} />
         ))}
       </datalist>
-      <table className="w-full min-w-[1000px] text-sm">
+      <table ref={tabelle} className="w-full min-w-[1000px] text-sm">
         <thead className="tabellenkopf text-left text-xs font-semibold">
           <tr>
             <th className="px-2 py-2">Kürzel</th>
@@ -107,7 +128,7 @@ export default function Liste({
                 p.mengenmodus === 'flaeche' && !p.stkProM2 && 'Stk/m² fehlt',
               ].filter(Boolean) as string[]
               return (
-                <tr key={p.id} className={`zeile align-top ${problem ? 'bg-amber-50 outline outline-1 -outline-offset-1 outline-amber-300' : ''}`}>
+                <tr key={p.id} data-pos={p.id} className={`zeile align-top ${frisch.has(p.id) ? 'zeile-neu' : ''} ${problem ? 'bg-amber-50 outline outline-1 -outline-offset-1 outline-amber-300' : ''}`}>
                   <td className="px-2 py-1">
                     <TextFeld className="w-16" wert={p.kuerzel} onWert={(kuerzel) => onAendern(p.id, { kuerzel })} />
                   </td>

@@ -685,10 +685,16 @@ export default function Pflanzplan({ projekt, pflanzen, onProjekt }: { projekt: 
             ref={svg}
             width={groesse.w}
             height={groesse.h}
-            className={`block select-none ${werkzeug === 'auswahl' ? 'cursor-default' : 'cursor-crosshair'}`}
-            onMouseDown={mausRunter}
-            onMouseMove={mausBewegt}
-            onMouseUp={mausHoch}
+            className={`block touch-none select-none ${werkzeug === 'auswahl' ? 'cursor-default' : 'cursor-crosshair'}`}
+            onPointerDown={(e) => {
+              // Zeiger festhalten: Ziehen läuft weiter, auch wenn man über den Rand hinaus fährt
+              e.currentTarget.setPointerCapture(e.pointerId)
+              mausRunter(e)
+            }}
+            onPointerMove={mausBewegt}
+            onPointerUp={mausHoch}
+            onPointerCancel={mausHoch}
+            onMouseDown={(e) => e.button === 1 && e.preventDefault()}
             onMouseLeave={() => setMaus(undefined)}
             onClick={mausKlick}
             onDoubleClick={() => werkzeug === 'beet' && beetAbschliessen(punkte.slice(0, -1).length >= 3 ? punkte.slice(0, -1) : punkte)}
