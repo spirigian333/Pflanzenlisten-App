@@ -14,7 +14,11 @@ export default function App() {
   function umschalten() {
     const neu = !dunkel
     setDunkel(neu)
-    document.documentElement.classList.toggle('dark', neu)
+    // Hell/Dunkel sanft überblenden statt hart umzuschalten
+    const html = document.documentElement
+    html.classList.add('thema-wechsel')
+    html.classList.toggle('dark', neu)
+    window.setTimeout(() => html.classList.remove('thema-wechsel'), 400)
     try {
       localStorage.setItem('darstellung', neu ? 'dunkel' : 'hell')
     } catch {}
@@ -38,8 +42,8 @@ export default function App() {
 
   return (
     <div className="min-h-screen">
-      <header className="kopfzeile flex items-center justify-between px-4 py-2.5 shadow-sm">
-        <button className="text-lg font-semibold tracking-tight" onClick={() => setOffen(undefined)}>
+      <header className="kopfzeile flex h-14 items-center justify-between px-4">
+        <button className="titel-app text-lg font-semibold" onClick={() => setOffen(undefined)}>
           🌿 Pflanzenliste
         </button>
         <div className="flex items-center gap-3 text-xs opacity-90">

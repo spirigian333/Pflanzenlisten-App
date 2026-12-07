@@ -26,6 +26,7 @@ import Pflegeplan from './Pflegeplan'
 import Vorlagen from './Vorlagen'
 import Liste from './Liste'
 import Suche from './Suche'
+import Segmente from './Segmente'
 import { usePreise } from './usePreise'
 
 type Tab = 'liste' | 'plan' | 'aspekt' | 'pflege' | 'kosten' | 'oeko'
@@ -193,16 +194,15 @@ export default function ProjektAnsicht({
 
   return (
     <div className={`grid grid-cols-1 gap-4 p-4 ${tab === 'plan' ? '' : 'lg:grid-cols-[360px_1fr]'}`}>
-      <aside className={`karte flex flex-col p-3 lg:sticky lg:top-4 lg:h-[calc(100vh-6rem)] ${tab === 'plan' ? 'hidden' : ''}`}>
-        <div className="segmente mb-3 flex w-full">
-          <button className={`segment flex-1 ${links === 'suche' ? 'segment-aktiv' : ''}`} onClick={() => setLinks('suche')}>
-            Suche
-          </button>
-          <button className={`segment flex-1 ${links === 'assistent' ? 'segment-aktiv' : ''}`} onClick={() => setLinks('assistent')}>
-            Standort-Assistent
-          </button>
-        </div>
-        <div className="min-h-0 flex-1">
+      <aside className={`karte flex flex-col p-3 lg:sticky lg:top-[4.5rem] lg:h-[calc(100vh-5.5rem)] ${tab === 'plan' ? 'hidden' : ''}`}>
+        <Segmente
+          className="mb-3 flex w-full"
+          segmentKlasse="flex-1"
+          werte={[['suche', 'Suche'], ['assistent', 'Standort-Assistent']] as const}
+          aktiv={links}
+          onWahl={setLinks}
+        />
+        <div key={links} className="erscheinen min-h-0 flex-1">
           {links === 'suche' ? (
             <Suche index={index} pflanzen={daten.pflanzen} codes={daten.codes} imProjekt={imProjekt} farbkonzept={projekt.farbkonzept} onHinzufuegen={(p) => hinzufuegen(p)} />
           ) : (
@@ -329,12 +329,8 @@ export default function ProjektAnsicht({
 
         {vorlagen && <Vorlagen projekt={projekt} pflanzen={daten.pflanzen} onProjekt={setProjekt} />}
 
-        <nav className="segmente">
-          {TABS.map(([k, t]) => (
-            <button key={k} onClick={() => setTab(k)} className={`segment ${tab === k ? 'segment-aktiv' : ''}`}>
-              {t}
-            </button>
-          ))}
+        <nav>
+          <Segmente werte={TABS} aktiv={tab} onWahl={setTab} />
         </nav>
 
         {einstellungen && (
@@ -401,6 +397,7 @@ export default function ProjektAnsicht({
           </section>
         )}
 
+        <div key={tab} className="erscheinen space-y-4">
         {tab === 'liste' && (
           <>
           <Liste
@@ -441,6 +438,7 @@ export default function ProjektAnsicht({
         {tab === 'kosten' && <Kostenvergleich projekt={projekt} pflanzen={daten.pflanzen} preise={preise} onProjekt={setProjekt} />}
         {tab === 'oeko' && <OekowertAnsicht projekt={projekt} pflanzen={daten.pflanzen} />}
         {tab === 'plan' && <Pflanzplan projekt={projekt} pflanzen={daten.pflanzen} onProjekt={setProjekt} />}
+        </div>
       </main>
     </div>
   )

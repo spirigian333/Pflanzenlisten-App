@@ -19,7 +19,7 @@ function Chip({ aktiv, onClick, children }: { aktiv: boolean; onClick: () => voi
   return (
     <button
       onClick={onClick}
-      className={`rounded-full border px-2 py-0.5 text-xs ${aktiv ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-stone-300 bg-white hover:bg-stone-100'}`}
+      className={`chip rounded-full border px-2 py-0.5 text-xs ${aktiv ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-stone-300 bg-white hover:bg-stone-100'}`}
     >
       {children}
     </button>
@@ -174,14 +174,20 @@ export default function Suche({
                   </div>
                 </button>
                 <button
-                  className={`shrink-0 rounded px-2 text-lg leading-6 ${drin ? 'text-stone-400' : 'text-emerald-700 hover:bg-emerald-50'}`}
+                  className={`plus-knopf shrink-0 rounded-md px-2 text-lg leading-6 ${drin ? 'text-stone-400' : 'text-emerald-700 hover:bg-emerald-50'}`}
                   title={drin ? 'Bereits in der Liste (nochmals hinzufügen)' : 'Zur Liste hinzufügen'}
                   onClick={() => onHinzufuegen(p)}
                 >
-                  {drin ? '✓' : '+'}
+                  <span key={drin ? 'drin' : 'neu'} className={`inline-block ${drin ? 'haken' : ''}`}>
+                    {drin ? '✓' : '+'}
+                  </span>
                 </button>
               </div>
-              {detail === p.id && <Steckbrief p={p} />}
+              {detail === p.id && (
+                <div className="erscheinen">
+                  <Steckbrief p={p} />
+                </div>
+              )}
             </li>
           )
         })}
