@@ -28,6 +28,7 @@ Dann im Browser <http://localhost:5173> öffnen. Beim ersten Start lädt der lok
   und Bereich/Beet; Menge als «Fläche × Stk/m²» (Stk/m² aus dem iGarten-Pflanzabstand) oder als Stückzahl
 - **Preise** mit Qualität und Lieferant, Rabatt global und pro Lieferant, MwSt. (Standard 8.1 %)
 - **Roth Pflanzen AG**: Preis wird bei Wahl von Lieferant und Qualität automatisch abgefragt (einzeln, gecacht 30 Tage, mit Stand).
+- **Preislisten anderer Baumschulen** (Knopf «Preislisten»): Webseite eingeben, die App sucht dort die Preisliste (PDF, Excel .xlsx oder CSV), liest sie ein (Spalten automatisch erkannt, von Hand änderbar) und speichert sie lokal in `.cache/kataloge`. Danach kommen die Preise für diesen Lieferanten automatisch. Für unordentliche Listen gibt es eine KI-Hilfe (Prompt kopieren, Antwort einfügen, ohne Schlüssel). robots.txt wird beachtet; gesperrte Seiten: Datei von Hand herunterladen und mit «Datei wählen» einlesen.
   «Lieferant für alle Pflanzen» setzt den Lieferanten überall; Pflanzen oder Qualitäten, die es nicht gibt, werden gelb markiert
 - **Stk/m²** automatisch: iGarten-Pflanzabstand, sonst Angabe von Roth, sonst Schätzung nach Wuchshöhe (Herkunft wird angezeigt)
 - **Standort-Assistent**: Licht, Bodenfeuchte, max. Höhe, Winterhärtezone, Lebensbereich, pH, Nährstoffe, Streusalz, ohne giftige,

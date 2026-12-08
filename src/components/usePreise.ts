@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Pflanze } from '../lib/igarten'
+import { abonniereKataloge, alleKataloge, katalogErgebnis, katalogFuer, ladeKataloge } from '../lib/katalog'
 import type { Position, Projekt } from '../lib/model'
-import { hatAbfrage, ladeRoth, preisUebernehmen, type PreisErgebnis } from '../lib/preise'
+import { hatAbfrage, istRoth, ladeRoth, preisUebernehmen, type PreisErgebnis } from '../lib/preise'
 
 export interface PreisZustand {
   laden?: boolean
@@ -9,22 +10,38 @@ export interface PreisZustand {
   ergebnis?: PreisErgebnis
 }
 
+/** Preiszustand einer Pflanze bei einem Lieferanten. */
+export type PreisAbfrage = (plantId: number, lieferant: string | undefined) => PreisZustand | undefined
+
 /**
- * Holt die Preise beim Lieferanten (zurzeit Roth), sobald eine Position diesen Lieferanten hat,
- * und trägt Preis, Qualität und Stk/m² automatisch ein.
+ * Holt die Preise beim Lieferanten (Roth über die Webseite, andere aus einer eingelesenen Preisliste),
+ * sobald eine Position diesen Lieferanten hat, und trägt Preis, Qualität und Stk/m² automatisch ein.
  * Wechselt Lieferant oder Qualität, wird der Preis neu übernommen (auch über einen Hand-Preis).
  */
 export function usePreise(
   projekt: Projekt,
   pflanzen: Map<number, Pflanze>,
   setProjekt: (f: (p: Projekt) => Projekt) => void,
-): { preise: Record<number, PreisZustand>; nochmals: (id: number) => void } {
+): { preise: PreisAbfrage; nochmals: (id: number) => void } {
   const [preise, setPreise] = useState<Record<number, PreisZustand>>({})
+  const kataloge = useSyncExternalStore(abonniereKataloge, alleKataloge)
+  useEffect(() => {
+    ladeKataloge()
+  }, [])
+  const zustand: PreisAbfrage = (id, lieferant) => {
+    const k = katalogFuer(lieferant)
+    if (k) {
+      const pf = pflanzen.get(id)
+      return pf ? { ergebnis: katalogErgebnis(k, pf) } : undefined
+    }
+    return istRoth(lieferant) ? preise[id] : undefined
+  }
   const angefragt = useRef(new Set<number>())
   const angewendet = useRef(new Map<string, string>()) // Position → «Lieferant|Qualität» beim letzten Übernehmen
+  const katalogStand = useRef(new Map<string, string>()) // Position → Stand der Preisliste beim letzten Übernehmen
 
   // 1) fehlende Abfragen starten (kurz verzögert, damit beim Tippen nicht jede Taste eine Abfrage auslöst)
-  const offen = [...new Set(projekt.positionen.filter((p) => hatAbfrage(p.angebot.lieferant) || projekt.vergleich?.lieferanten.some(hatAbfrage)).map((p) => p.plantId))].filter(
+  const offen = [...new Set(projekt.positionen.filter((p) => istRoth(p.angebot.lieferant) || projekt.vergleich?.lieferanten.some(istRoth)).map((p) => p.plantId))].filter(
     (id) => !angefragt.current.has(id),
   )
   const offenKey = offen.join(',')
@@ -60,10 +77,13 @@ export function usePreise(
         angewendet.current.set(pos.id, key)
         continue
       }
-      const e = preise[pos.plantId]?.ergebnis
+      const e = zustand(pos.plantId, pos.angebot.lieferant)?.ergebnis
       if (!e) continue
-      if (vorher === key) continue
-      const erzwingen = vorher !== undefined // Lieferant oder Qualität wurde in dieser Sitzung geändert
+      // neu eingelesene Preisliste: automatische Preise auffrischen (Hand-Preise bleiben)
+      const standNeu = katalogFuer(pos.angebot.lieferant) && katalogStand.current.get(pos.id) !== e.stand
+      katalogStand.current.set(pos.id, e.stand)
+      if (vorher === key && !standNeu) continue
+      const erzwingen = vorher !== undefined && vorher !== key // Lieferant oder Qualität wurde in dieser Sitzung geändert
       const x = preisUebernehmen(pos, e, pflanzen.get(pos.plantId), erzwingen)
       // Schlüssel nach der Übernahme (die Qualität kann sich ändern, z. B. leer → T)
       const neuQ = x?.angebot?.qualitaet ?? pos.angebot.qualitaet ?? ''
@@ -73,7 +93,7 @@ export function usePreise(
     if (aenderungen.size)
       setProjekt((p) => ({ ...p, positionen: p.positionen.map((ps) => (aenderungen.has(ps.id) ? { ...ps, ...aenderungen.get(ps.id) } : ps)) }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projekt.positionen, preise])
+  }, [projekt.positionen, preise, kataloge])
 
   const nochmals = (id: number) => {
     angefragt.current.delete(id)
@@ -84,5 +104,5 @@ export function usePreise(
     })
   }
 
-  return { preise, nochmals }
+  return { preise: zustand, nochmals }
 }

@@ -23,6 +23,7 @@ import Kostenvergleich from './Kostenvergleich'
 import OekowertAnsicht from './OekowertAnsicht'
 import Pflanzplan from './Pflanzplan'
 import Pflegeplan from './Pflegeplan'
+import PreislisteImport from './PreislisteImport'
 import Vorlagen from './Vorlagen'
 import Liste from './Liste'
 import Suche from './Suche'
@@ -56,6 +57,7 @@ export default function ProjektAnsicht({
   const [einstellungen, setEinstellungen] = useState(false)
   const [vorlagen, setVorlagen] = useState(false)
   const [ki, setKi] = useState(false)
+  const [preisliste, setPreisliste] = useState<{ start: string } | undefined>()
   const [tab, setTab] = useState<Tab>('liste')
   const [exportiert, setExportiert] = useState<string>()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -151,16 +153,18 @@ export default function ProjektAnsicht({
     })
   }
 
-  function lieferantFuerAlle() {
-    const l = alleLieferant.trim()
+  function lieferantFuerAlle(name = alleLieferant) {
+    const l = name.trim()
     if (!l) return
     setProjekt((p) => ({ ...p, positionen: p.positionen.map((ps) => ({ ...ps, angebot: { ...ps.angebot, lieferant: l } })) }))
   }
 
   // Positionen, die der gewählte Lieferant nicht führt
-  const fehlend = projekt.positionen.filter((ps) => hatAbfrage(ps.angebot.lieferant) && preise[ps.plantId]?.ergebnis && !preise[ps.plantId]!.ergebnis!.gefunden)
-  const qFehlt = projekt.positionen.filter((ps) => preisStatus(ps, preise[ps.plantId]?.ergebnis, false, false) === 'qualitaet_fehlt')
-  const ladend = projekt.positionen.filter((ps) => hatAbfrage(ps.angebot.lieferant) && (!preise[ps.plantId] || preise[ps.plantId]!.laden)).length
+  const pz = (ps: Position) => preise(ps.plantId, ps.angebot.lieferant)
+  const fehlend = projekt.positionen.filter((ps) => hatAbfrage(ps.angebot.lieferant) && pz(ps)?.ergebnis && !pz(ps)!.ergebnis!.gefunden)
+  const fehlendBei = [...new Set(fehlend.map((f) => f.angebot.lieferant.trim()))]
+  const qFehlt = projekt.positionen.filter((ps) => preisStatus(ps, pz(ps)?.ergebnis, false, false) === 'qualitaet_fehlt')
+  const ladend = projekt.positionen.filter((ps) => hatAbfrage(ps.angebot.lieferant) && (!pz(ps) || pz(ps)!.laden)).length
 
   async function excel() {
     let bilder: ExcelBilder | undefined
@@ -245,6 +249,9 @@ export default function ProjektAnsicht({
             <button className={ki ? 'knopf-primaer' : 'knopf'} onClick={() => setKi(!ki)} title="Screenshot eines Plans auswerten lassen">
               KI aus Plan
             </button>
+            <button className={preisliste ? 'knopf-primaer' : 'knopf'} onClick={() => setPreisliste(preisliste ? undefined : { start: '' })} title="Preisliste einer Baumschule von ihrer Webseite einlesen">
+              Preislisten
+            </button>
             <button className="knopf" onClick={() => setEinstellungen(!einstellungen)}>
               Einstellungen
             </button>
@@ -254,20 +261,29 @@ export default function ProjektAnsicht({
             <div className="getoent mt-3 flex flex-wrap items-center gap-2 rounded-lg p-2 text-xs">
               <span className="font-medium">Lieferant für alle Pflanzen</span>
               <input className="feld w-44" list="lieferanten" placeholder={ROTH} value={alleLieferant} onChange={(e) => setAlleLieferant(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && lieferantFuerAlle()} />
-              <button className="knopf" onClick={lieferantFuerAlle} disabled={!alleLieferant.trim()}>
+              <button className="knopf" onClick={() => lieferantFuerAlle()} disabled={!alleLieferant.trim()}>
                 Für alle übernehmen
+              </button>
+              <button className="knopf" onClick={() => setPreisliste(preisliste ? undefined : { start: alleLieferant.trim() })} title="Preisliste einer Baumschule von ihrer Webseite einlesen">
+                Preisliste von Webseite …
               </button>
               {ladend > 0 && <span className="text-stone-500">Preise werden abgefragt ({ladend}) …</span>}
               {fehlend.length > 0 && (
                 <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900">
-                  {fehlend.length} {fehlend.length === 1 ? 'Pflanze' : 'Pflanzen'} nicht bei {ROTH}: {fehlend.map((f) => f.kuerzel).join(', ')}
+                  {fehlend.length} {fehlend.length === 1 ? 'Pflanze' : 'Pflanzen'} nicht bei {fehlendBei.length === 1 ? fehlendBei[0] : 'diesen Lieferanten'}: {fehlend.map((f) => f.kuerzel).join(', ')}
                 </span>
               )}
               {qFehlt.length > 0 && (
                 <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900">Qualität nicht lieferbar: {qFehlt.map((f) => `${f.kuerzel} (${f.angebot.qualitaet})`).join(', ')}</span>
               )}
               {alleLieferant.trim() && !hatAbfrage(alleLieferant) && (
-                <span className="text-stone-500">Für diesen Lieferanten gibt es keine automatische Preisabfrage, Preise bitte von Hand eintragen.</span>
+                <span className="text-stone-500">
+                  Für diesen Lieferanten gibt es noch keine Preise. Von Hand eintragen oder{' '}
+                  <button className="underline" onClick={() => setPreisliste({ start: alleLieferant.trim() })}>
+                    Preisliste von der Webseite einlesen
+                  </button>
+                  .
+                </span>
               )}
             </div>
           )}
@@ -326,6 +342,19 @@ export default function ProjektAnsicht({
         </section>
 
         {ki && <KiPlan projekt={projekt} liste={daten.liste} pflanzen={daten.pflanzen} index={index} onUebernehmen={kiUebernehmen} />}
+
+        {preisliste && (
+          <PreislisteImport
+            key={preisliste.start}
+            projekt={projekt}
+            pflanzen={daten.pflanzen}
+            start={preisliste.start}
+            onLieferantFuerAlle={(l) => {
+              setAlleLieferant(l)
+              lieferantFuerAlle(l)
+            }}
+          />
+        )}
 
         {vorlagen && <Vorlagen projekt={projekt} pflanzen={daten.pflanzen} onProjekt={setProjekt} />}
 

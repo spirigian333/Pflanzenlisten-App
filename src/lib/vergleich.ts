@@ -29,7 +29,7 @@ export function rabattFuer(projekt: Projekt, lieferant: string): number {
 export function berechneVergleich(
   projekt: Projekt,
   pflanzen: Map<number, Pflanze>,
-  roth: (plantId: number) => PreisErgebnis | undefined,
+  ergebnis: (plantId: number, lieferant: string) => PreisErgebnis | undefined,
 ): { spalten: VergleichSpalte[]; preise: Map<string, (number | undefined)[]>; bester: Map<string, number | undefined>; totalBeste: number } {
   const lief = projekt.vergleich?.lieferanten ?? []
   const preise = new Map<string, (number | undefined)[]>()
@@ -38,7 +38,7 @@ export function berechneVergleich(
   let totalBeste = 0
   for (const pos of projekt.positionen) {
     const pf = pflanzen.get(pos.plantId)
-    const pr = lief.map((l) => vergleichsPreis(pos, l, roth(pos.plantId), pf))
+    const pr = lief.map((l) => vergleichsPreis(pos, l, ergebnis(pos.plantId, l), pf))
     preise.set(pos.id, pr)
     const n = stueck(pos)
     let bestNetto: number | undefined
