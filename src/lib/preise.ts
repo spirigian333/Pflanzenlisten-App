@@ -1,5 +1,6 @@
-// Preise automatisch aus den Lieferanten-Abfragen übernehmen (zurzeit Roth Pflanzen AG).
+// Preise automatisch übernehmen: Roth Pflanzen AG (Abfrage pro Pflanze) und eingelesene Preislisten (Kataloge).
 import { kategorien, type Pflanze } from './igarten'
+import { katalogFuer } from './katalog'
 import type { Position } from './model'
 
 export const ROTH = 'Roth Pflanzen AG'
@@ -20,9 +21,14 @@ export interface PreisErgebnis {
   stand: string
 }
 
-/** Lieferanten, die die App automatisch abfragen kann. */
+/** Roth Pflanzen AG: Preise werden pro Pflanze auf der Webseite abgefragt. */
+export function istRoth(lieferant: string | undefined): boolean {
+  return !!lieferant && /roth/i.test(lieferant) && !katalogFuer(lieferant)
+}
+
+/** Lieferanten mit automatischen Preisen: Roth oder eine eingelesene Preisliste. */
 export function hatAbfrage(lieferant: string | undefined): boolean {
-  return !!lieferant && /roth/i.test(lieferant)
+  return istRoth(lieferant) || !!katalogFuer(lieferant)
 }
 
 export function normQualitaet(q: string): string {

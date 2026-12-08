@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { rothSuche } from './roth'
+import { ausDatei, ausWebseite, KatalogFehler, listeKataloge, loescheKatalog, speichereKatalog } from './katalog'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -155,6 +156,54 @@ app.get('/api/preise/roth', async (req, res) => {
     res.json(await rothSuche(path.join(ROOT, '.cache'), name, syn, req.query.neu === '1'))
   } catch (err) {
     res.status(502).json({ fehler: `Roth Pflanzen nicht erreichbar: ${(err as Error).message}` })
+  }
+})
+
+// Preislisten von Baumschul-Webseiten (siehe server/katalog.ts). Kataloge bleiben in .cache/kataloge.
+const KATALOG_DIR = path.join(ROOT, '.cache', 'kataloge')
+const katalogFehler = (res: express.Response, e: unknown) =>
+  res.status(e instanceof KatalogFehler ? e.status : 500).json({ fehler: (e as Error).message })
+
+app.post('/api/katalog/webseite', express.json(), async (req, res) => {
+  try {
+    res.json(await ausWebseite(String(req.body?.url ?? '')))
+  } catch (e) {
+    katalogFehler(res, e)
+  }
+})
+
+app.post('/api/katalog/datei', express.raw({ type: '*/*', limit: '40mb' }), async (req, res) => {
+  try {
+    if (!Buffer.isBuffer(req.body) || !req.body.length) throw new KatalogFehler('Keine Datei erhalten.')
+    res.json(await ausDatei(req.body, String(req.query.name ?? '')))
+  } catch (e) {
+    katalogFehler(res, e)
+  }
+})
+
+app.get('/api/kataloge', async (_req, res) => {
+  try {
+    res.json(await listeKataloge(KATALOG_DIR))
+  } catch (e) {
+    katalogFehler(res, e)
+  }
+})
+
+app.post('/api/kataloge', express.json({ limit: '30mb' }), async (req, res) => {
+  try {
+    await speichereKatalog(KATALOG_DIR, req.body ?? {})
+    res.json({ ok: true })
+  } catch (e) {
+    katalogFehler(res, e)
+  }
+})
+
+app.delete('/api/kataloge', async (req, res) => {
+  try {
+    await loescheKatalog(KATALOG_DIR, String(req.query.lieferant ?? ''))
+    res.json({ ok: true })
+  } catch (e) {
+    katalogFehler(res, e)
   }
 })
 

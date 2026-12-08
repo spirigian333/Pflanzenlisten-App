@@ -4,9 +4,10 @@ import { PALETTE } from '../lib/farben'
 import type { ListenGruppe } from '../lib/liste'
 import { GRUPPEN, GRUPPEN_FARBE, type Gruppe, type Position, type Projekt } from '../lib/model'
 import { stkVorschlag } from '../lib/menge'
-import { preisStatus, ROTH } from '../lib/preise'
+import { alleKataloge } from '../lib/katalog'
+import { istRoth, preisStatus, ROTH } from '../lib/preise'
 import { qualitaetsText } from '../lib/qualitaet'
-import type { PreisZustand } from './usePreise'
+import type { PreisAbfrage } from './usePreise'
 import BildWahl from './BildWahl'
 import { TextFeld, ZahlFeld } from './Felder'
 
@@ -23,7 +24,7 @@ export default function Liste({
 }: {
   projekt: Projekt
   gruppen: ListenGruppe[]
-  preise: Record<number, PreisZustand>
+  preise: PreisAbfrage
   onNochmals: (plantId: number) => void
   onAendern: (id: string, x: Partial<Position>) => void
   onEntfernen: (id: string) => void
@@ -70,7 +71,7 @@ export default function Liste({
         ))}
       </datalist>
       <datalist id="lieferanten">
-        {[ROTH, 'Hauenstein AG', 'Zulauf AG', ...lieferanten].filter((x, i, a) => a.indexOf(x) === i).map((l) => (
+        {[ROTH, ...alleKataloge().map((k) => k.lieferant), 'Hauenstein AG', 'Zulauf AG', ...lieferanten].filter((x, i, a) => a.indexOf(x) === i).map((l) => (
           <option key={l} value={l} />
         ))}
       </datalist>
@@ -107,7 +108,7 @@ export default function Liste({
               const p = z.pos
               const calc = berechneZeile(p, projekt)
               const vorschlag = z.pflanze ? stkVorschlag(z.pflanze) : undefined
-              const pz = preise[p.plantId]
+              const pz = preise(p.plantId, p.angebot.lieferant)
               const status = preisStatus(p, pz?.ergebnis, !!pz?.laden, !!pz?.fehler)
               const problem = status === 'nicht_im_sortiment' || status === 'qualitaet_fehlt'
               const stkInfo =
@@ -249,10 +250,12 @@ export default function Liste({
                       <div className="text-[11px] text-stone-500">
                         {p.angebot.url ? (
                           <a className="underline" href={p.angebot.url} target="_blank" rel="noreferrer">
-                            Roth
+                            {istRoth(p.angebot.lieferant) ? 'Roth' : 'Preisliste'}
                           </a>
-                        ) : (
+                        ) : istRoth(p.angebot.lieferant) ? (
                           'Roth'
+                        ) : (
+                          'Preisliste'
                         )}
                         {p.angebot.stand && `, ${new Date(p.angebot.stand).toLocaleDateString('de-CH')}`}
                       </div>

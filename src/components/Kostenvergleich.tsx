@@ -5,7 +5,7 @@ import type { Position, Projekt } from '../lib/model'
 import { hatAbfrage, ROTH } from '../lib/preise'
 import { berechneVergleich, rabattFuer } from '../lib/vergleich'
 import { ZahlFeld } from './Felder'
-import type { PreisZustand } from './usePreise'
+import type { PreisAbfrage } from './usePreise'
 
 /** Kostenvergleich: dieselbe Liste mit mehreren Lieferanten nebeneinander. */
 export default function Kostenvergleich({
@@ -16,12 +16,12 @@ export default function Kostenvergleich({
 }: {
   projekt: Projekt
   pflanzen: Map<number, Pflanze>
-  preise: Record<number, PreisZustand>
+  preise: PreisAbfrage
   onProjekt: (f: (p: Projekt) => Projekt) => void
 }) {
   const [neu, setNeu] = useState('')
   const lief = projekt.vergleich?.lieferanten ?? []
-  const v = berechneVergleich(projekt, pflanzen, (id) => preise[id]?.ergebnis)
+  const v = berechneVergleich(projekt, pflanzen, (id, l) => preise(id, l)?.ergebnis)
   const setLief = (l: string[]) => onProjekt((p) => ({ ...p, vergleich: { lieferanten: l } }))
   const setPreis = (pos: Position, l: string, n: number | undefined) =>
     onProjekt((p) => ({
@@ -59,7 +59,7 @@ export default function Kostenvergleich({
     <section className="space-y-3 karte p-3 text-sm">
       <div>
         <h2 className="font-semibold">Kostenvergleich</h2>
-        <p className="text-xs text-stone-500">Preise von Roth werden automatisch geholt, für andere Lieferanten trägst du die Stückpreise ein. Rabatte pro Lieferant aus den Einstellungen werden berücksichtigt.</p>
+        <p className="text-xs text-stone-500">Preise von Roth und aus eingelesenen Preislisten kommen automatisch, für andere Lieferanten trägst du die Stückpreise ein. Rabatte pro Lieferant aus den Einstellungen werden berücksichtigt.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <input className="feld w-48" list="vergleich-lief" placeholder="Lieferant hinzufügen" value={neu} onChange={(e) => setNeu(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && hinzufuegen()} />
@@ -112,7 +112,7 @@ export default function Kostenvergleich({
                     <td className="px-2">{pos.angebot.qualitaet}</td>
                     {lief.map((l, i) => {
                       const auto = hatAbfrage(l) && pos.vergleichPreise?.[l] === undefined
-                      const laden = hatAbfrage(l) && !preise[pos.plantId]?.ergebnis && !preise[pos.plantId]?.fehler
+                      const laden = hatAbfrage(l) && !preise(pos.plantId, l)?.ergebnis && !preise(pos.plantId, l)?.fehler
                       return (
                         <td key={l} className={`px-1 text-right ${best === i ? 'bg-emerald-50' : ''}`}>
                           {auto ? (
