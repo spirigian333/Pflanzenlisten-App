@@ -8,6 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { rothSuche } from './roth'
 import { ausDatei, ausWebseite, KatalogFehler, listeKataloge, loescheKatalog, speichereKatalog } from './katalog'
+import { auftrag, starteShopAuftrag } from './shop'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -179,6 +180,33 @@ app.post('/api/katalog/datei', express.raw({ type: '*/*', limit: '40mb' }), asyn
   } catch (e) {
     katalogFehler(res, e)
   }
+})
+
+// Shop-Leser: Kategorien eines Onlineshops im Hintergrund lesen (Fortschritt abfragen)
+app.post('/api/shop/start', express.json(), (req, res) => {
+  try {
+    const urls = ([] as unknown[]).concat(req.body?.urls ?? []).map(String).filter(Boolean).slice(0, 30)
+    const a = starteShopAuftrag(path.join(ROOT, '.cache', 'shop'), urls, req.body?.neu === true)
+    res.json({ id: a.id })
+  } catch (e) {
+    katalogFehler(res, e)
+  }
+})
+
+app.get('/api/shop/status', (req, res) => {
+  const a = auftrag(String(req.query.id ?? ''))
+  if (!a) {
+    res.status(404).json({ fehler: 'Auftrag nicht gefunden (Server neu gestartet?).' })
+    return
+  }
+  const { abbrechen: _x, produkte, ...rest } = a
+  res.json({ ...rest, produkte: req.query.mitProdukten === '1' ? produkte : undefined, gefunden: produkte.length })
+})
+
+app.post('/api/shop/abbrechen', express.json(), (req, res) => {
+  const a = auftrag(String(req.body?.id ?? ''))
+  if (a) a.abbrechen = true
+  res.json({ ok: true })
 })
 
 app.get('/api/kataloge', async (_req, res) => {

@@ -72,7 +72,12 @@ export async function ladeRoth(p: Pflanze): Promise<PreisErgebnis> {
 export function waehleAngebot(angebote: LieferantAngebot[], qualitaet: string | undefined, pflanze?: Pflanze): LieferantAngebot | undefined {
   if (!angebote.length) return undefined
   const q = qualitaet?.trim()
-  if (q) return angebote.find((a) => normQualitaet(a.qualitaet) === normQualitaet(q))
+  if (q) {
+    const genau = angebote.find((a) => normQualitaet(a.qualitaet) === normQualitaet(q))
+    // «T» ist die Vorgabe der App für Stauden; gibt es nur eine Grösse (häufig im Onlineshop), gilt diese
+    if (!genau && normQualitaet(q) === 'T' && angebote.length === 1) return angebote[0]
+    return genau
+  }
   const gehoelz = pflanze ? kategorien(pflanze).has('gehoelze') : false
   if (!gehoelz) return angebote.find((a) => normQualitaet(a.qualitaet) === 'T') ?? angebote[0]
   return angebote[0]
