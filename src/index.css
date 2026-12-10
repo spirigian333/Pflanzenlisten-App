@@ -367,3 +367,12 @@ html.thema-wechsel *::after {
   html.dark { --karte-rand: #6b7a6f; --feld-rand: #a3b3a6; }
   .kopfzeile { background-color: var(--kopfzeile); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* Auswahlliste Qualität */
+.qualitaet-liste {
+  background-color: var(--karte);
+  border: 1px solid var(--karte-rand);
+  box-shadow: var(--schatten-gross);
+}
+.qualitaet-aktiv { background-color: var(--getoent); }
+html.dark .qualitaet-aktiv { background-color: var(--band); }
