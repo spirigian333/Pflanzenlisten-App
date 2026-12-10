@@ -9,6 +9,7 @@ import { istRoth, preisStatus, ROTH } from '../lib/preise'
 import { qualitaetsText } from '../lib/qualitaet'
 import type { PreisAbfrage } from './usePreise'
 import BildWahl from './BildWahl'
+import QualitaetWahl from './QualitaetWahl'
 import { TextFeld, ZahlFeld } from './Felder'
 
 const QUALITAETEN = ['T', 'T1.5', 'C2', 'C3', 'C5', 'C7', 'C15', 'P9', 'LBU 60/100', 'LBU 100/125', 'LBU 60/100 (WR)', 'HEB 100/125', 'MB 100/125', 'MSTB 200/225', 'HOB 12/14', 'HOB 14/16', 'HOB 16/18', 'HOC 14/16']
@@ -65,11 +66,6 @@ export default function Liste({
 
   return (
     <div className="karte overflow-x-auto">
-      <datalist id="qualitaeten">
-        {QUALITAETEN.map((q) => (
-          <option key={q} value={q} />
-        ))}
-      </datalist>
       <datalist id="lieferanten">
         {[ROTH, ...alleKataloge().map((k) => k.lieferant), 'Hauenstein AG', 'Zulauf AG', ...lieferanten].filter((x, i, a) => a.indexOf(x) === i).map((l) => (
           <option key={l} value={l} />
@@ -193,12 +189,14 @@ export default function Liste({
                   </td>
                   <td className="px-2 py-1 text-right font-semibold tabular-nums">{calc.stueck}</td>
                   <td className="px-2 py-1">
-                    <TextFeld
+                    <QualitaetWahl
                       className="w-32"
-                      list={status === 'ok' ? `q-${p.id}` : 'qualitaeten'}
-                      placeholder="Qualität"
                       title={qText}
                       wert={p.angebot.qualitaet ?? ''}
+                      angebote={pz?.ergebnis?.gefunden ? pz.ergebnis.angebote : undefined}
+                      allgemein={QUALITAETEN}
+                      lieferant={p.angebot.lieferant}
+                      laden={status === 'laden'}
                       onWert={(qualitaet) => onAendern(p.id, { angebot: { ...p.angebot, qualitaet } })}
                     />
                     <TextFeld
@@ -228,15 +226,6 @@ export default function Liste({
                           ))}
                         </div>
                       </div>
-                    )}
-                    {status === 'ok' && pz?.ergebnis && (
-                      <datalist id={`q-${p.id}`}>
-                        {pz.ergebnis.angebote.map((a) => (
-                          <option key={a.qualitaet} value={a.qualitaet}>
-                            {a.preisCHF.toFixed(2)} CHF
-                          </option>
-                        ))}
-                      </datalist>
                     )}
                   </td>
                   <td className="px-2 py-1 text-right">
