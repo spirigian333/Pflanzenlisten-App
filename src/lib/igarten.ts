@@ -124,6 +124,9 @@ export function decodePflanze(r: RohPflanze): Pflanze {
   syn(r.synonym2gattung, r.synonym2art, r.synonym2sorte)
   syn(r.synonym3gattung, r.synonym3art, r.synonym3sorte)
   if (text(r.sortesynonym)) synonyme.push(name(botanisch, text(r.sortesynonym)))
+  // Internationaler Name (z. B. Persicaria amplexicaulis statt Bistorta amplexicaulis), zuletzt,
+  // damit die Anzeige weiter das erste deutsche Synonym zeigt.
+  syn(r.gattungint, r.artint)
 
   const bVon = monat(r.bluetebeginn)
   const bBis = monat(r.blueteende) ?? bVon
