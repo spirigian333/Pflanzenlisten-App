@@ -22,14 +22,16 @@ import {
   type Punkt,
 } from '../lib/plan'
 import { herunterladen } from '../lib/speicher'
+import { DxfFehler, dxfDekodieren, EINHEITEN, fangIndex, geschlosseneFormen, leseDxf, MAX_DATEI_MB, MAX_PUNKTE, naechsterFangpunkt, zuUnterlage, type DxfGelesen } from '../lib/dxfimport'
 import { ZahlFeld } from './Felder'
 
-type Werkzeug = 'auswahl' | 'beet' | 'rechteck' | 'pflanze' | 'reihe' | 'flaeche' | 'messen' | 'kalibrieren'
+type Werkzeug = 'auswahl' | 'beet' | 'rechteck' | 'uebernehmen' | 'pflanze' | 'reihe' | 'flaeche' | 'messen' | 'kalibrieren'
 
 const WERKZEUGE: { k: Werkzeug; t: string; taste: string; hilfe: string }[] = [
   { k: 'auswahl', t: 'Auswahl', taste: 'V', hilfe: 'Klicken wählt aus, Ziehen verschiebt. Ziehen auf leerer Fläche = Auswahlrechteck. Beet gewählt: Eckpunkte ziehen. Entf löscht.' },
   { k: 'beet', t: 'Beet (Polygon)', taste: 'B', hilfe: 'Eckpunkte klicken. Zahl tippen + Enter = Länge in m in Mausrichtung. Shift = 45°-Winkel. Enter, Doppelklick oder Klick auf den Startpunkt schliesst. Rücktaste entfernt den letzten Punkt.' },
   { k: 'rechteck', t: 'Beet (Rechteck)', taste: 'R', hilfe: 'Zwei Ecken klicken, oder erste Ecke klicken und «4x3» + Enter tippen.' },
+  { k: 'uebernehmen', t: 'Beet aus DXF', taste: 'U', hilfe: 'In eine geschlossene Form der DXF-Unterlage klicken (z. B. Polylinie oder Kreis): wird als Beet übernommen.' },
   { k: 'pflanze', t: 'Pflanze setzen', taste: 'P', hilfe: 'Pflanze links wählen und klicken. Kreis = Pflanzabstand bzw. Kronendurchmesser.' },
   { k: 'reihe', t: 'Reihe', taste: 'L', hilfe: 'Anfang und Ende klicken: Pflanzen im Abstand des Durchmessers. Länge tippen + Enter geht auch.' },
   { k: 'flaeche', t: 'Beet füllen', taste: 'F', hilfe: 'In ein Beet klicken: füllt es im Dreiecksverband mit der gewählten Pflanze und spart bestehende Pflanzen aus.' },
@@ -58,6 +60,8 @@ export default function Pflanzplan({ projekt, pflanzen, onProjekt }: { projekt: 
   const [messung, setMessung] = useState<[Punkt, Punkt]>()
   const [meldung, setMeldung] = useState('')
   const [kalib, setKalib] = useState<{ a: Punkt; b: Punkt; laenge: string }>()
+  const [dxfImport, setDxfImport] = useState<{ name: string; d: DxfGelesen; ebenen: Set<string>; faktor: number }>()
+  const [dxfOffen, setDxfOffen] = useState(false)
   const svg = useRef<SVGSVGElement>(null)
   const huelle = useRef<HTMLDivElement>(null)
   const [groesse, setGroesse] = useState({ w: 800, h: 560 })
@@ -75,6 +79,32 @@ export default function Pflanzplan({ projekt, pflanzen, onProjekt }: { projekt: 
   const posMap = useMemo(() => new Map(projekt.positionen.map((p) => [p.id, p])), [projekt.positionen])
   const dVon = useCallback((pos: Position) => durchmesser(plan, pos, pflanzen.get(pos.plantId)), [plan, pflanzen])
   const anzahl = useMemo(() => zaehleProPosition(plan), [plan])
+  const unterlage = plan.unterlageDxf
+  const dxfFang = useMemo(() => (unterlage ? fangIndex(unterlage) : undefined), [unterlage])
+  const dxfPfade = useMemo(() => {
+    if (!unterlage) return []
+    const d: string[][] = unterlage.ebenen.map(() => [])
+    for (const l of unterlage.linien) {
+      let s = `M${l.p[0]} ${l.p[1]}`
+      for (let i = 2; i < l.p.length; i += 2) s += `L${l.p[i]} ${l.p[i + 1]}`
+      d[l.e]?.push(l.z ? s + 'Z' : s)
+    }
+    return d.map((x) => x.join(''))
+  }, [unterlage])
+  const dxfRahmen = useMemo(() => {
+    if (!unterlage) return undefined
+    let [a, b, c, d] = [Infinity, Infinity, -Infinity, -Infinity]
+    for (const l of unterlage.linien) {
+      if (!unterlage.ebenen[l.e]?.sichtbar) continue
+      for (let i = 0; i < l.p.length; i += 2) {
+        a = Math.min(a, l.p[i])
+        c = Math.max(c, l.p[i])
+        b = Math.min(b, l.p[i + 1])
+        d = Math.max(d, l.p[i + 1])
+      }
+    }
+    return Number.isFinite(a) ? ([[a, b], [c, d]] as Punkt[]) : undefined
+  }, [unterlage])
 
   // Plan ändern (mit Rückgängig)
   const aendere = useCallback(
@@ -134,6 +164,8 @@ export default function Pflanzplan({ projekt, pflanzen, onProjekt }: { projekt: 
     const tol = 8 / ansicht.s
     for (const b of plan.beete) for (const q of b.punkte) if (abstand(q, roh) < tol) return q
     for (const q of punkte) if (abstand(q, roh) < tol) return q
+    const dq = dxfFang && naechsterFangpunkt(dxfFang, roh[0], roh[1], tol)
+    if (dq) return dq
     let p: Punkt = [aufRaster(roh[0], plan.raster), aufRaster(roh[1], plan.raster)]
     const letzter = punkte.at(-1) ?? (werkzeug === 'messen' && messung && !messung[1] ? messung[0] : undefined)
     if (mitOrtho && shift && letzter) p = ortho(letzter, roh)
@@ -172,6 +204,16 @@ export default function Pflanzplan({ projekt, pflanzen, onProjekt }: { projekt: 
         if (!punkte.length) setPunkte([p])
         else rechteck(punkte[0], p)
         break
+      case 'uebernehmen': {
+        if (!unterlage) return setMeldung('Zuerst unter «Planunterlage» ein DXF laden.')
+        // kleinste geschlossene Form, die den Klickpunkt enthält
+        const treffer = geschlosseneFormen(unterlage)
+          .filter((f) => imPolygon(pt, f.punkte))
+          .sort((a, b) => flaeche(a.punkte) - flaeche(b.punkte))[0]
+        if (!treffer) return setMeldung('Hier ist keine geschlossene Form. Nur geschlossene Polylinien, Kreise usw. können übernommen werden.')
+        beetAbschliessen(treffer.punkte)
+        break
+      }
       case 'pflanze':
         if (!aktiv) return setMeldung('Zuerst links eine Pflanze wählen.')
         setzePflanzen([{ id: neueId(), posId: aktiv.id, x: p[0], y: p[1] }])
@@ -454,12 +496,19 @@ export default function Pflanzplan({ projekt, pflanzen, onProjekt }: { projekt: 
     return () => el.removeEventListener('wheel', h)
   }, [])
 
+  const [einpassenBald, setEinpassenBald] = useState(false)
+  useEffect(() => {
+    if (!einpassenBald) return
+    setEinpassenBald(false)
+    einpassen()
+  })
   function einpassen() {
     const pts: Punkt[] = [...plan.beete.flatMap((b) => b.punkte), ...plan.pflanzen.map((q) => [q.x, q.y] as Punkt)]
     if (plan.hintergrund) {
       const h = plan.hintergrund
       pts.push([h.x, h.y], [h.x + h.breite, h.y - h.breite * (h.hoeheVerhaeltnis ?? 0.7)])
     }
+    if (dxfRahmen) pts.push(...dxfRahmen)
     if (!pts.length) return setAnsicht({ s: 40, ox: 60, oy: groesse.h - 60 })
     const xs = pts.map((p) => p[0])
     const ys = pts.map((p) => p[1])
@@ -484,6 +533,47 @@ export default function Pflanzplan({ projekt, pflanzen, onProjekt }: { projekt: 
       img.src = url
     }
     r.readAsDataURL(f)
+  }
+
+  // DXF als Unterlage laden
+  const dxfDatei = useRef<HTMLInputElement>(null)
+  async function dxfLaden(f: File) {
+    setMeldung('')
+    try {
+      if (f.size > MAX_DATEI_MB * 1024 * 1024) throw new DxfFehler(`Das DXF ist ${(f.size / 1024 / 1024).toFixed(1)} MB gross (höchstens ${MAX_DATEI_MB} MB). Bitte im CAD reduzieren: nur die nötigen Ebenen exportieren, Schraffuren und Bilder weglassen.`)
+      const d = leseDxf(dxfDekodieren(await f.arrayBuffer()))
+      if (!d.linien.length && !d.texte.length) throw new DxfFehler('Im DXF wurden keine Linien oder Texte gefunden.')
+      setDxfImport({ name: f.name, d, ebenen: new Set(d.ebenen.filter((e) => !e.aus).map((e) => e.name)), faktor: d.einheitVermutet })
+    } catch (e) {
+      setMeldung(e instanceof DxfFehler ? e.message : `DXF konnte nicht gelesen werden: ${(e as Error).message}`)
+    }
+  }
+
+  function dxfUebernehmen() {
+    if (!dxfImport) return
+    try {
+      const { unterlage: u, ursprung } = zuUnterlage(dxfImport.d, { faktor: dxfImport.faktor, ebenen: dxfImport.ebenen, ursprung: plan.beete.length || plan.pflanzen.length ? plan.ursprung : undefined, name: dxfImport.name })
+      aendere((p) => ({ ...p, unterlageDxf: u, ursprung }))
+      setDxfImport(undefined)
+      setDxfOffen(true)
+      setMeldung(
+        `DXF geladen: ${u.linien.length} Linien, ${u.texte.length} Texte.` +
+          (ursprung[0] || ursprung[1] ? ` Koordinaten um ${ursprung[0].toLocaleString('de-CH')} / ${ursprung[1].toLocaleString('de-CH')} m verschoben; der DXF-Export setzt sie wieder auf die Originallage.` : ''),
+      )
+      setEinpassenBald(true)
+    } catch (e) {
+      setMeldung(e instanceof DxfFehler ? e.message : String(e))
+    }
+  }
+
+  function ebeneAlsBeete(e: number) {
+    if (!unterlage) return
+    const formen = geschlosseneFormen(unterlage, e)
+    if (!formen.length) return setMeldung(`Auf der Ebene «${unterlage.ebenen[e].name}» gibt es keine geschlossenen Formen.`)
+    const schon = new Set(plan.beete.map((b) => b.punkte.map((q) => q.join(',')).join(';')))
+    const neu = formen.filter((f) => !schon.has(f.punkte.map((q) => q.join(',')).join(';')))
+    aendere((p) => ({ ...p, beete: [...p.beete, ...neu.map((f, i) => ({ id: neueId(), name: `Beet ${p.beete.length + i + 1}`, punkte: f.punkte }))] }))
+    setMeldung(`${neu.length} Beete von der Ebene «${unterlage.ebenen[e].name}» übernommen.`)
   }
 
   // Exporte
@@ -635,16 +725,79 @@ export default function Pflanzplan({ projekt, pflanzen, onProjekt }: { projekt: 
         <div className="karte p-2">
           <div className="mb-1 font-semibold">Planunterlage</div>
           <input ref={datei} type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && unterlageLaden(e.target.files[0])} />
+          <input
+            ref={dxfDatei}
+            type="file"
+            accept=".dxf"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              e.target.value = ''
+              if (f) dxfLaden(f)
+            }}
+          />
           <div className="flex flex-wrap gap-1">
             <button className="knopf px-2 py-0.5 text-xs" onClick={() => datei.current?.click()}>
               Bild laden
             </button>
+            <button className="knopf px-2 py-0.5 text-xs" onClick={() => dxfDatei.current?.click()} title={`ASCII-DXF bis ${MAX_DATEI_MB} MB`}>
+              DXF laden
+            </button>
             {plan.hintergrund && (
               <button className="knopf px-2 py-0.5 text-xs" onClick={() => aendere((p) => ({ ...p, hintergrund: undefined }))}>
-                Entfernen
+                Bild entfernen
               </button>
             )}
           </div>
+          {unterlage && (
+            <div className="mt-2 rounded border border-stone-200 p-1.5">
+              <div className="flex items-center gap-1">
+                <button className="min-w-0 flex-1 truncate text-left font-medium" onClick={() => setDxfOffen(!dxfOffen)} title={unterlage.name}>
+                  {dxfOffen ? '▾' : '▸'} DXF: {unterlage.name}
+                </button>
+                <button
+                  className="px-1 text-stone-400 hover:text-red-700"
+                  title="DXF-Unterlage entfernen (Beete und Pflanzen bleiben)"
+                  onClick={() => aendere((p) => ({ ...p, unterlageDxf: undefined, ursprung: p.beete.length || p.pflanzen.length ? p.ursprung : undefined }))}
+                >
+                  ✕
+                </button>
+              </div>
+              {dxfOffen && (
+                <>
+                  <ul className="mt-1 max-h-48 space-y-0.5 overflow-y-auto">
+                    {unterlage.ebenen.map((eb, i) => (
+                      <li key={eb.name} className="flex items-center gap-1">
+                        <input
+                          type="checkbox"
+                          checked={eb.sichtbar}
+                          onChange={() => aendere((p) => ({ ...p, unterlageDxf: { ...p.unterlageDxf!, ebenen: p.unterlageDxf!.ebenen.map((x, j) => (j === i ? { ...x, sichtbar: !x.sichtbar } : x)) } }), false)}
+                        />
+                        <span className="inline-block h-0.5 w-3 shrink-0" style={{ background: eb.farbe }} />
+                        <span className="min-w-0 flex-1 truncate" title={eb.name}>
+                          {eb.name}
+                        </span>
+                        <button className="shrink-0 text-emerald-800 hover:underline" title="Alle geschlossenen Formen dieser Ebene als Beete übernehmen" onClick={() => ebeneAlsBeete(i)}>
+                          → Beete
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <label className="mt-1 flex items-center gap-1">
+                    Deckkraft
+                    <input
+                      type="range"
+                      min={0.1}
+                      max={1}
+                      step={0.05}
+                      value={unterlage.deckkraft}
+                      onChange={(e) => aendere((p) => ({ ...p, unterlageDxf: { ...p.unterlageDxf!, deckkraft: Number(e.target.value) } }), false)}
+                    />
+                  </label>
+                </>
+              )}
+            </div>
+          )}
           {plan.hintergrund && (
             <label className="mt-1 flex items-center gap-1">
               Deckkraft
@@ -658,7 +811,9 @@ export default function Pflanzplan({ projekt, pflanzen, onProjekt }: { projekt: 
               />
             </label>
           )}
-          <p className="mt-1 text-stone-500">z. B. Ausschnitt aus dem Plan als PNG/JPG, dann mit «Unterlage einpassen» auf eine bekannte Länge skalieren.</p>
+          <p className="mt-1 text-stone-500">
+            Bild: Ausschnitt als PNG/JPG, dann mit «Unterlage einpassen» skalieren. DXF: massstäblich, Eckpunkte werden gefangen, geschlossene Formen mit «Beet aus DXF» (U) übernehmen.
+          </p>
         </div>
 
         <div className="karte p-2">
@@ -712,6 +867,27 @@ export default function Pflanzplan({ projekt, pflanzen, onProjekt }: { projekt: 
                 opacity={plan.hintergrund.deckkraft}
                 preserveAspectRatio="xMinYMin"
               />
+            )}
+            {unterlage && (
+              <g className="dxf-unterlage" transform={`matrix(${ansicht.s} 0 0 ${-ansicht.s} ${ansicht.ox} ${ansicht.oy})`} opacity={unterlage.deckkraft} pointerEvents="none">
+                {unterlage.ebenen.map((eb, i) =>
+                  eb.sichtbar && dxfPfade[i] ? <path key={i} d={dxfPfade[i]} fill="none" stroke={eb.farbe} strokeWidth={0.8} vectorEffect="non-scaling-stroke" strokeLinejoin="round" /> : null,
+                )}
+                {unterlage.texte.map((t, i) =>
+                  unterlage.ebenen[t.e]?.sichtbar && t.h * ansicht.s >= 4 ? (
+                    <text
+                      key={i}
+                      transform={`translate(${t.x} ${t.y}) rotate(${t.r}) scale(1 -1)`}
+                      fontSize={t.h}
+                      fill={unterlage.ebenen[t.e].farbe}
+                      textAnchor={(['start', 'middle', 'end'] as const)[t.ah] ?? 'start'}
+                      dominantBaseline={(['alphabetic', 'text-after-edge', 'central', 'text-before-edge'] as const)[t.av] ?? 'alphabetic'}
+                    >
+                      {t.t}
+                    </text>
+                  ) : null,
+                )}
+              </g>
             )}
             <g data-hilfe>
               {rasterLinien.map((l, i) => (
@@ -886,7 +1062,94 @@ export default function Pflanzplan({ projekt, pflanzen, onProjekt }: { projekt: 
           </div>
         )}
       </div>
+      {dxfImport && <DxfDialog imp={dxfImport} setImp={setDxfImport} onOk={dxfUebernehmen} hatUrsprung={!!plan.ursprung && !!(plan.beete.length || plan.pflanzen.length)} />}
     </section>
+  )
+}
+
+function DxfDialog({
+  imp,
+  setImp,
+  onOk,
+  hatUrsprung,
+}: {
+  imp: { name: string; d: DxfGelesen; ebenen: Set<string>; faktor: number }
+  setImp: (i: typeof imp | undefined) => void
+  onOk: () => void
+  hatUrsprung: boolean
+}) {
+  const { d } = imp
+  const punkte = d.ebenen.filter((e) => imp.ebenen.has(e.name)).reduce((s, e) => s + e.punkte, 0)
+  const zuViel = punkte > MAX_PUNKTE
+  const weg = Object.entries(d.uebersprungen).sort((a, b) => b[1] - a[1])
+  const einheitAusDatei = EINHEITEN.find((x) => x.code === d.einheitCode)
+  const umschalten = (n: string) => {
+    const s = new Set(imp.ebenen)
+    if (s.has(n)) s.delete(n)
+    else s.add(n)
+    setImp({ ...imp, ebenen: s })
+  }
+  return (
+    <div className="fixed inset-0 z-30 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,.35)' }} onMouseDown={(e) => e.target === e.currentTarget && setImp(undefined)}>
+      <div className="flex max-h-[90vh] w-full max-w-lg flex-col rounded border border-stone-300 bg-white p-3 text-xs shadow-lg">
+        <div className="mb-2 text-sm font-semibold">DXF als Unterlage: {imp.name}</div>
+        <label className="mb-2 flex items-center gap-2">
+          Einheit der Zeichnung
+          <select className="feld py-0.5 text-xs" value={imp.faktor} onChange={(e) => setImp({ ...imp, faktor: Number(e.target.value) })}>
+            {EINHEITEN.map((x) => (
+              <option key={x.code} value={x.faktor}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+          <span className="text-stone-500">{einheitAusDatei ? '(aus der Datei)' : '(geschätzt, bitte prüfen)'}</span>
+        </label>
+        <div className="mb-1 flex items-center justify-between">
+          <span className="font-medium">Ebenen ({d.ebenen.length})</span>
+          <span className="space-x-2">
+            <button className="text-emerald-800 hover:underline" onClick={() => setImp({ ...imp, ebenen: new Set(d.ebenen.map((e) => e.name)) })}>
+              alle
+            </button>
+            <button className="text-emerald-800 hover:underline" onClick={() => setImp({ ...imp, ebenen: new Set() })}>
+              keine
+            </button>
+          </span>
+        </div>
+        <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto rounded border border-stone-200 p-1">
+          {d.ebenen.map((e) => (
+            <li key={e.name}>
+              <label className="flex items-center gap-1">
+                <input type="checkbox" checked={imp.ebenen.has(e.name)} onChange={() => umschalten(e.name)} />
+                <span className="min-w-0 flex-1 truncate">
+                  {e.name}
+                  {e.aus && <span className="text-stone-400"> (in der Datei ausgeblendet)</span>}
+                </span>
+                <span className="tabular-nums text-stone-500">
+                  {e.linien ? `${e.linien} Linien` : ''}
+                  {e.linien && e.texte ? ', ' : ''}
+                  {e.texte ? `${e.texte} Texte` : ''}
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+        <p className={`mt-2 ${zuViel ? 'font-semibold text-red-700' : 'text-stone-600'}`}>
+          {punkte.toLocaleString('de-CH')} Punkte gewählt (höchstens {MAX_PUNKTE.toLocaleString('de-CH')}).
+          {zuViel && ' Bitte Ebenen abwählen, z. B. Vermessung, Bestand oder Schraffuren.'}
+        </p>
+        {d.zuGross && <p className="mt-1 text-red-700">Die Datei ist sehr gross: es wurde nur ein Teil gelesen. Am besten im CAD nur die nötigen Ebenen als DXF exportieren.</p>}
+        {weg.length > 0 && <p className="mt-1 text-stone-500">Nicht übernommen: {weg.map(([t, n]) => `${n} × ${t}`).join(', ')} (Schraffuren, Bilder usw. braucht es für den Pflanzplan nicht).</p>}
+        {hatUrsprung && <p className="mt-1 text-stone-500">Beete und Pflanzen sind schon gezeichnet: das DXF wird in dieselbe Lage gesetzt wie die bisherige Unterlage.</p>}
+        <div className="mt-3 flex justify-end gap-2">
+          <button className="knopf px-3 py-1 text-xs" onClick={() => setImp(undefined)}>
+            Abbrechen
+          </button>
+          <button className="knopf-primaer px-3 py-1 text-xs" disabled={!imp.ebenen.size || zuViel} onClick={onOk}>
+            Übernehmen
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 

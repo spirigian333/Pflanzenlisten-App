@@ -148,6 +148,18 @@ export function pflanzenImBeet(plan: Plan, beet: Beet): PlanPflanze[] {
 
 // ---------- DXF (AutoCAD R12, ASCII) für Vectorworks ----------
 
+/** Beete und Pflanzen auf die Originalkoordinaten des importierten DXF zurückschieben. */
+export function aufOriginal(plan: Plan): Plan {
+  const [ux, uy] = plan.ursprung ?? [0, 0]
+  if (!ux && !uy) return plan
+  const r = (v: number) => Math.round(v * 1000) / 1000
+  return {
+    ...plan,
+    beete: plan.beete.map((b) => ({ ...b, punkte: b.punkte.map(([x, y]) => [r(x + ux), r(y + uy)] as Punkt) })),
+    pflanzen: plan.pflanzen.map((p) => ({ ...p, x: r(p.x + ux), y: r(p.y + uy) })),
+  }
+}
+
 function dxfText(s: string): string {
   // R12 kennt kein UTF-8: Umlaute ersetzen
   return s.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss').replace(/[^\x20-\x7e]/g, '_')
@@ -165,7 +177,8 @@ export interface DxfPosition {
 }
 
 /** DXF-Datei: Beete als geschlossene Polylinien, Pflanzen als Kreise mit Kürzel, eine Ebene pro Pflanze. */
-export function erzeugeDxf(plan: Plan, positionen: DxfPosition[]): string {
+export function erzeugeDxf(planInApp: Plan, positionen: DxfPosition[]): string {
+  const plan = aufOriginal(planInApp)
   const g: string[] = []
   const add = (code: number, wert: string | number) => g.push(String(code), typeof wert === 'number' ? fmt(wert) : wert)
   const fmt = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(Math.round(n * 10000) / 10000))
@@ -254,7 +267,8 @@ export function erzeugeDxf(plan: Plan, positionen: DxfPosition[]): string {
 }
 
 /** CSV mit Koordinaten jeder Pflanze (für Absteckung oder andere CAD-Programme). */
-export function koordinatenCsv(plan: Plan, positionen: DxfPosition[]): string {
+export function koordinatenCsv(planInApp: Plan, positionen: DxfPosition[]): string {
+  const plan = aufOriginal(planInApp)
   const m = new Map(positionen.map((p) => [p.posId, p]))
   const zeilen = ['Kuerzel;Pflanze;X (m);Y (m);Durchmesser (m)']
   for (const p of plan.pflanzen) {

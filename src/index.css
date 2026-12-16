@@ -376,3 +376,6 @@ html.thema-wechsel *::after {
 }
 .qualitaet-aktiv { background-color: var(--getoent); }
 html.dark .qualitaet-aktiv { background-color: var(--band); }
+
+/* DXF-Unterlage im Dunkelmodus aufhellen (Farben sind für weissen Grund abgedunkelt) */
+html.dark .dxf-unterlage { filter: brightness(1.9); }
