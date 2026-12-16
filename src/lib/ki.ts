@@ -170,7 +170,7 @@ export async function kiStatus(): Promise<{ aktiv: boolean; modell: string }> {
   return r.json()
 }
 
-export async function kiPlanVorschlag(body: { bild: string; mediaType: string; hinweis?: string; standort?: string; vorhanden?: string[] }, signal?: AbortSignal): Promise<KiAntwort> {
+export async function kiPlanVorschlag(body: ({ bild: string; mediaType: string } | { liste: string }) & Omit<AnfrageInfos, 'liste'>, signal?: AbortSignal): Promise<KiAntwort> {
   const r = await fetch('/api/ki/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal })
   const j = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error(j.fehler ?? `Fehler ${r.status}`)
@@ -190,12 +190,43 @@ Vorgehen:
 5. Verwende gültige botanische Namen (Gattung Art 'Sorte'). Keine Handelsnamen mit ® oder ™.
 6. Schreibe in die Hinweise, was unleserlich oder unsicher war.`
 
-export function anfrageText(a: { hinweis?: string; standort?: string; vorhanden?: string[] }): string {
+/** Liste (Text oder PDF) für den Prompt: höchstens so viele Zeichen. */
+export const MAX_LISTE = 30000
+
+export const ANLEITUNG_LISTE = `Du hilfst einer Lernenden Zeichnerin/einem Lernenden Zeichner EFZ Landschaftsarchitektur in der Schweiz, aus einer Liste mit Pflanzennamen und Mengen eine Pflanzenliste zu erstellen.
+Schreibe auf Deutsch (Schweiz) und verwende «ss» statt «ß».
+
+Die Liste kommt aus einem Text oder einer PDF-Datei. Spalten sind mit «|» getrennt, Leerzeilen trennen oft Gruppen (z. B. Stauden, Gehölze, Zwiebeln, Hecke).
+
+Vorgehen:
+1. Übernimm jede Pflanze der Liste genau einmal, mit quelle «im Plan» (heisst hier: steht in der Liste). Lass keine weg und erfinde keine dazu.
+2. Übernimm die Mengen genau: «22 stk.», «22 Stk», «22x» → stueck 22. Steht eine Fläche (m²) oder eine Dichte (Stk/m²) da, gehört sie in flaecheM2 bzw. stkProM2.
+3. Korrigiere die Schreibweise zum gültigen botanischen Namen: Gattung gross, Art klein, Sorte in einfachen Anführungszeichen mit grossen Anfangsbuchstaben (z. B. Hemerocallis 'Chicago Apache'), Hybriden mit «x», Tippfehler verbessern. Keine Handelsnamen mit ® oder ™. Schreib in die Begründung, was du korrigiert hast.
+4. Ordne jede Pflanze einer Gruppe zu. Bei Stauden: die hohen, auffälligen Strukturbildner als Leitstauden, die übrigen als Begleitstauden, flächige als Bodendecker. Die Blöcke der Liste helfen dabei. Eine Pflanze mit sehr grosser Stückzahl, die als Hecke gepflanzt wird (z. B. Carpinus betulus, Ligustrum, Taxus), kommt zu «Sträucher/Hecke».
+5. Steht eine Überschrift oder ein Bereich (z. B. «Beet Nord», «Vorgarten»), trag ihn als bereich ein.
+6. Ergänze den deutschen Namen.
+7. Schreibe in die Hinweise, was unklar war (unleserliche Namen, fehlende Mengen, unsichere Gruppen).`
+
+export interface AnfrageInfos {
+  hinweis?: string
+  standort?: string
+  vorhanden?: string[]
+  /** Text der Liste (aus einem Text oder einer PDF-Datei); ohne Liste geht es um einen Plan (Bild). */
+  liste?: string
+}
+
+export function anfrageText(a: AnfrageInfos): string {
+  const liste = a.liste?.trim()
   return [
-    'Erstelle aus diesem Plan einen Vorschlag für die Pflanzenliste.',
+    liste ? 'Erstelle aus dieser Liste die Pflanzenliste.' : 'Erstelle aus diesem Plan einen Vorschlag für die Pflanzenliste.',
     a.hinweis?.trim() ? `Zusatzinfos der Benutzerin/des Benutzers:\n${a.hinweis.trim()}` : '',
     a.standort ? `Standort laut Projekt: ${a.standort}` : '',
-    a.vorhanden?.length ? `Bereits in der Pflanzenliste (nicht nochmals vorschlagen, ausser sie stehen im Plan): ${a.vorhanden.join(', ')}` : '',
+    a.vorhanden?.length
+      ? liste
+        ? `Bereits in der Pflanzenliste des Projekts: ${a.vorhanden.join(', ')}`
+        : `Bereits in der Pflanzenliste (nicht nochmals vorschlagen, ausser sie stehen im Plan): ${a.vorhanden.join(', ')}`
+      : '',
+    liste ? `LISTE (Anfang)\n${liste.slice(0, MAX_LISTE)}\nLISTE (Ende)` : '',
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -211,11 +242,12 @@ const BEISPIEL = {
   hinweise: ['Kürzel unten links schlecht lesbar'],
 }
 
-/** Prompt für eine beliebige KI mit Bildverständnis (Claude, ChatGPT, Gemini …). */
-export function universalPrompt(a: { hinweis?: string; standort?: string; vorhanden?: string[] }): string {
-  return `${ANLEITUNG}
+/** Prompt für eine beliebige KI (Claude, ChatGPT, Gemini …): mit Plan als Bild im Anhang oder mit der Liste im Text. */
+export function universalPrompt(a: AnfrageInfos): string {
+  const liste = !!a.liste?.trim()
+  return `${liste ? ANLEITUNG_LISTE : ANLEITUNG}
 
-Im Anhang ist ein Plan als Bild. ${anfrageText(a)}
+${liste ? '' : 'Im Anhang ist ein Plan als Bild. '}${anfrageText(a)}
 
 ANTWORTFORMAT (wichtig, wird von einer App eingelesen):
 Antworte mit genau einem JSON-Codeblock (\`\`\`json … \`\`\`) nach diesem Muster:
@@ -223,7 +255,7 @@ ${JSON.stringify(BEISPIEL, null, 2)}
 
 Regeln für das JSON:
 - "gruppe" ist genau einer dieser Werte: ${GRUPPEN.map((g) => `"${g}"`).join(', ')}
-- "quelle" ist "im Plan" oder "Vorschlag"
+- "quelle" ist "im Plan" oder "Vorschlag"${liste ? ' (alles aus der Liste ist "im Plan")' : ''}
 - Zahlen ohne Einheit und mit Punkt (6.5, nicht "6,5 m²"); unbekannt = null
 - "kuerzel", "bereich", "stueck", "stkProM2", "flaecheM2" dürfen null sein
 - eine Zeile pro Pflanze, keine Kommentare im JSON`

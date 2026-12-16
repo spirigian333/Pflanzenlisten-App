@@ -246,8 +246,8 @@ export default function ProjektAnsicht({
             <button className="knopf" onClick={() => setVorlagen(!vorlagen)}>
               Vorlagen
             </button>
-            <button className={ki ? 'knopf-primaer' : 'knopf'} onClick={() => setKi(!ki)} title="Screenshot eines Plans auswerten lassen">
-              KI aus Plan
+            <button className={ki ? 'knopf-primaer' : 'knopf'} onClick={() => setKi(!ki)} title="Plan-Screenshot oder Liste (Text, PDF) von einer KI auswerten lassen">
+              KI-Vorschlag
             </button>
             <button className={preisliste ? 'knopf-primaer' : 'knopf'} onClick={() => setPreisliste(preisliste ? undefined : { start: '' })} title="Preisliste einer Baumschule von ihrer Webseite einlesen">
               Preislisten
