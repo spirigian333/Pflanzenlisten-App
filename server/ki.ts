@@ -3,8 +3,8 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
 import { z } from 'zod'
-import { GRUPPEN } from '../src/lib/model'
-import { ANLEITUNG, anfrageText } from '../src/lib/ki'
+import { GRUPPEN } from '../src/lib/model.js'
+import { ANLEITUNG, anfrageText } from '../src/lib/ki.js'
 
 export const KI_MODELL = process.env.KI_MODELL || 'claude-opus-5-5'
 const AUFWAND = (process.env.KI_AUFWAND || 'medium') as 'low' | 'medium' | 'high'

@@ -91,3 +91,16 @@ npm start         # gebaute Version auf http://localhost:5174
 
 Aufbau: `src/lib` enthält die Logik (Decodierung, Berechnung, Kürzel, Excel, CSV), `src/components` die Oberfläche,
 `server/index.ts` den kleinen lokalen Server (Proxy und Cache für iGarten).
+
+## Online-Version (Vercel, kostenlos)
+
+Die App kann zusätzlich auf [Vercel](https://vercel.com) laufen (Hobby-Plan, kostenlos). Vercel baut nach jedem Merge auf `main`
+automatisch neu. Der Server läuft dort als Funktion (`api/index.ts`, Einstellungen in `vercel.json`).
+
+- **Passwort**: `middleware.ts` fragt vor jeder Seite nach einem Passwort (Benutzername egal). Das Passwort steht auf Vercel unter
+  Projekt → Settings → Environment Variables als `APP_PASSWORT`. Ohne diese Variable bleibt die App gesperrt.
+- **Projekte und Preislisten-Kataloge** werden online im Browser gespeichert (nicht auf dem Server). Lokal gespeicherte Projekte
+  und Kataloge sind online also nicht automatisch da: Projekte als `.json` exportieren und online importieren.
+- **iGarten-Daten, Bilder und Roth-Preise** werden online nur vorübergehend zwischengespeichert und deshalb öfter neu geladen.
+- **Grenzen**: Hochgeladene Dateien (Preisliste, Plan-Screenshot für die Claude API) dürfen online höchstens etwa 4 MB gross sein.
+  Die Claude API funktioniert online nur, wenn `ANTHROPIC_API_KEY` auf Vercel eingetragen ist; Copy & Paste geht immer.

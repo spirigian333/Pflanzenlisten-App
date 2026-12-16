@@ -3,6 +3,7 @@
 import type { Pflanze } from './igarten'
 import { normName } from './ki'
 import type { LieferantAngebot, PreisErgebnis } from './preise'
+import { createStore, del as idbDel, set as idbSet, values as idbValues, type UseStore } from 'idb-keyval'
 
 export interface KatalogEintrag {
   name: string
@@ -301,11 +302,22 @@ function melden() {
   for (const f of hoerer) f()
 }
 
+// Kataloge liegen lokal im Ordner .cache/kataloge (über den Server). In der Online-Version (Vercel)
+// gibt es dort keinen dauerhaften Speicher, dann antwortet der Server mit { browser: true } und
+// die Kataloge werden im Browser (IndexedDB) gespeichert.
+let speicher: UseStore | undefined
+const browserSpeicher = () => (speicher ??= createStore('pflanzenliste-kataloge', 'kataloge'))
+let imBrowser = false
+
 export function ladeKataloge(neu = false): Promise<void> {
   if (!geladen || neu)
     geladen = fetch('/api/kataloge')
       .then((r) => (r.ok ? r.json() : []))
-      .then((l: Katalog[]) => {
+      .then(async (l: Katalog[] | { browser: true }) => {
+        if (!Array.isArray(l) && l?.browser) {
+          imBrowser = true
+          l = (await idbValues(browserSpeicher())) as Katalog[]
+        }
         kataloge = Array.isArray(l) ? l.filter((k) => k && Array.isArray(k.eintraege)) : []
         melden()
       })
@@ -314,14 +326,24 @@ export function ladeKataloge(neu = false): Promise<void> {
 }
 
 export async function speichereKatalog(k: Katalog): Promise<void> {
-  const r = await fetch('/api/kataloge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(k) })
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).fehler ?? `Fehler ${r.status}`)
+  await ladeKataloge()
+  if (imBrowser) {
+    await idbSet(lieferantKey(k.lieferant), k, browserSpeicher())
+  } else {
+    const r = await fetch('/api/kataloge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(k) })
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).fehler ?? `Fehler ${r.status}`)
+  }
   kataloge = [...kataloge.filter((x) => lieferantKey(x.lieferant) !== lieferantKey(k.lieferant)), k]
   melden()
 }
 
 export async function loescheKatalog(lieferant: string): Promise<void> {
-  await fetch('/api/kataloge?' + new URLSearchParams({ lieferant }), { method: 'DELETE' })
+  await ladeKataloge()
+  if (imBrowser) {
+    for (const k of kataloge) if (lieferantKey(k.lieferant) === lieferantKey(lieferant)) await idbDel(lieferantKey(k.lieferant), browserSpeicher())
+  } else {
+    await fetch('/api/kataloge?' + new URLSearchParams({ lieferant }), { method: 'DELETE' })
+  }
   kataloge = kataloge.filter((x) => lieferantKey(x.lieferant) !== lieferantKey(lieferant))
   melden()
 }
