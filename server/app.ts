@@ -7,8 +7,8 @@ import { mkdir, readFile, writeFile, stat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { rothSuche } from './roth'
-import { ausDatei, ausWebseite, KatalogFehler, listeKataloge, loescheKatalog, speichereKatalog } from './katalog'
+import { rothSuche } from './roth.js'
+import { ausDatei, ausWebseite, KatalogFehler, listeKataloge, loescheKatalog, speichereKatalog } from './katalog.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -24,7 +24,7 @@ if (existsSync(path.join(ROOT, '.env'))) {
     console.warn(`.env konnte nicht gelesen werden: ${(e as Error).message}`)
   }
 }
-const { BILD_TYPEN, KI_MODELL, KiFehler, kiAktiv, planVorschlag } = await import('./ki')
+const { BILD_TYPEN, KI_MODELL, KiFehler, kiAktiv, planVorschlag } = await import('./ki.js')
 /** true, wenn die App auf Vercel läuft (Dateisystem nur in /tmp beschreibbar und nicht dauerhaft). */
 export const AUF_VERCEL = !!process.env.VERCEL
 const CACHE_ROOT = AUF_VERCEL ? '/tmp/pflanzenliste-cache' : path.join(ROOT, '.cache')

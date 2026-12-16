@@ -1,7 +1,7 @@
 // KI-Vorschlag aus Plan-Screenshot: Typen, Zuordnung zu iGarten-Pflanzen und Bildaufbereitung.
 import type MiniSearch from 'minisearch'
-import { FEUCHTE, LICHT, type Pflanze } from './igarten'
-import { GRUPPEN, type Gruppe, type Standort } from './model'
+import { FEUCHTE, LICHT, type Pflanze } from './igarten.js'
+import { GRUPPEN, type Gruppe, type Standort } from './model.js'
 
 export interface KiPflanze {
   botanisch: string
