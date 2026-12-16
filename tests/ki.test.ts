@@ -24,6 +24,13 @@ describe('KI-Vorschlag: Zuordnung zu iGarten', () => {
     expect(zuordnen({ botanisch: "Geranium macrorrhizum 'Spessart'", deutsch: '' }, ix)).toMatchObject({ treffer: 'art', pflanze: { id: 284 } })
     expect(zuordnen({ botanisch: 'Gibtesnicht vulgaris', deutsch: 'Haselnuss' }, ix)).toMatchObject({ treffer: 'deutsch', pflanze: { id: 211 } })
   })
+  it('findet Pflanzen über den internationalen Namen (z. B. Persicaria statt Bistorta)', () => {
+    const bistorta = decodePflanze({ id: 9001, gattung: 'Bistorta', art: 'amplexicaulis', gattungsynonym: 'Polygonum', artsynonym: 'amplexicaule', gattungint: 'Persicaria', artint: 'amplexicaulis' })
+    expect(bistorta.synonyme).toEqual(['Polygonum amplexicaule', 'Persicaria amplexicaulis'])
+    const gleich = decodePflanze({ id: 9002, gattung: 'Salvia', art: 'nemorosa', gattungint: 'Salvia', artint: 'nemorosa' })
+    expect(gleich.synonyme).toEqual([])
+    expect(zuordnen({ botanisch: 'Persicaria amplexicaulis', deutsch: '' }, baueNamenIndex([bistorta]))).toMatchObject({ treffer: 'synonym', pflanze: { id: 9001 } })
+  })
   it('sucht unscharf und meldet, wenn nichts passt', () => {
     expect(zuordnen({ botanisch: 'Nepeta faassenii', deutsch: '' }, ix, suche, alle)).toMatchObject({ treffer: 'unsicher', pflanze: { id: 291 } })
     expect(zuordnen({ botanisch: 'Quercus robur', deutsch: 'Stiel-Eiche' }, ix, suche, alle).treffer).toBe('keiner')
