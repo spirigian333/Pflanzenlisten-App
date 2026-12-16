@@ -1,10 +1,10 @@
-// KI-Vorschlag aus einem Plan-Screenshot (Claude API von Anthropic).
+// KI-Vorschlag aus einem Plan-Screenshot oder einer Liste (Text/PDF) (Claude API von Anthropic).
 // Der API-Schlüssel steht nur lokal in der Datei .env (ANTHROPIC_API_KEY=…) und gehört nie ins Repository.
 import Anthropic from '@anthropic-ai/sdk'
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
 import { z } from 'zod'
 import { GRUPPEN } from '../src/lib/model.js'
-import { ANLEITUNG, anfrageText } from '../src/lib/ki.js'
+import { ANLEITUNG, ANLEITUNG_LISTE, anfrageText } from '../src/lib/ki.js'
 
 export const KI_MODELL = process.env.KI_MODELL || 'claude-opus-5-5'
 const AUFWAND = (process.env.KI_AUFWAND || 'medium') as 'low' | 'medium' | 'high'
@@ -31,18 +31,17 @@ const KiPflanzeSchema = z.object({
 })
 
 export const KiAntwortSchema = z.object({
-  planBeschreibung: z.string().describe('Was auf dem Plan zu sehen ist, 1 bis 3 Sätze'),
+  planBeschreibung: z.string().describe('Was auf dem Plan zu sehen ist bzw. was die Liste enthält, 1 bis 3 Sätze'),
   massstab: z.string().nullable().describe('Erkannter Massstab oder Masse, sonst null'),
   pflanzen: z.array(KiPflanzeSchema),
   hinweise: z.array(z.string()).describe('Unsicherheiten, unlesbare Stellen, Annahmen'),
 })
 export type KiAntwortRoh = z.infer<typeof KiAntwortSchema>
 
-const SYSTEM = ANLEITUNG
-
 export interface KiAnfrage {
-  bild: string // Base64 ohne Data-URL-Präfix
-  mediaType: (typeof BILD_TYPEN)[number]
+  bild?: string // Base64 ohne Data-URL-Präfix
+  mediaType?: (typeof BILD_TYPEN)[number]
+  liste?: string // Text der Liste (statt Bild)
   hinweis?: string
   standort?: string
   vorhanden?: string[]
@@ -87,6 +86,8 @@ export function kosten(modell: string, eingabe: number, ausgabe: number): number
 export async function planVorschlag(a: KiAnfrage): Promise<KiErgebnis> {
   const c = holeClient()
   const text = anfrageText(a)
+  const mitListe = !!a.liste?.trim()
+  if (!mitListe && (!a.bild || !a.mediaType)) throw new KiFehler('Bild oder Liste fehlt.', 400)
 
   let antwort
   try {
@@ -96,15 +97,17 @@ export async function planVorschlag(a: KiAnfrage): Promise<KiErgebnis> {
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       thinking: { type: 'adaptive' },
-      system: SYSTEM,
+      system: mitListe ? ANLEITUNG_LISTE : ANLEITUNG,
       output_config: { effort: AUFWAND, format: betaZodOutputFormat(KiAntwortSchema) },
       messages: [
         {
           role: 'user',
-          content: [
-            { type: 'image', source: { type: 'base64', media_type: a.mediaType, data: a.bild } },
-            { type: 'text', text },
-          ],
+          content: mitListe
+            ? [{ type: 'text', text }]
+            : [
+                { type: 'image', source: { type: 'base64', media_type: a.mediaType!, data: a.bild! } },
+                { type: 'text', text },
+              ],
         },
       ],
     })
@@ -117,8 +120,8 @@ export async function planVorschlag(a: KiAnfrage): Promise<KiErgebnis> {
     throw new KiFehler(`Claude API nicht erreichbar: ${(e as Error).message}`, 502)
   }
 
-  if (antwort.stop_reason === 'refusal') throw new KiFehler('Claude hat die Anfrage abgelehnt. Bitte einen anderen Ausschnitt versuchen.', 422)
-  if (antwort.stop_reason === 'max_tokens') throw new KiFehler('Die Antwort war zu lang. Bitte einen kleineren Ausschnitt des Plans schicken.', 422)
+  if (antwort.stop_reason === 'refusal') throw new KiFehler(mitListe ? 'Claude hat die Anfrage abgelehnt.' : 'Claude hat die Anfrage abgelehnt. Bitte einen anderen Ausschnitt versuchen.', 422)
+  if (antwort.stop_reason === 'max_tokens') throw new KiFehler(mitListe ? 'Die Antwort war zu lang. Bitte die Liste in zwei Teilen schicken.' : 'Die Antwort war zu lang. Bitte einen kleineren Ausschnitt des Plans schicken.', 422)
   const daten = antwort.parsed_output
   if (!daten) throw new KiFehler('Die Antwort von Claude konnte nicht gelesen werden. Bitte nochmals versuchen.', 502)
 

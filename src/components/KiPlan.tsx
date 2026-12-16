@@ -3,6 +3,8 @@ import type MiniSearch from 'minisearch'
 import type { Pflanze } from '../lib/igarten'
 import { antwortLesen, baueNamenIndex, bildVorbereiten, kiPlanVorschlag, kiStatus, standortText, TREFFER_TEXT, universalPrompt, zuordnen, type KiAntwort, type KiPflanze, type Zuordnung } from '../lib/ki'
 import { GRUPPEN, type Gruppe, type Projekt } from '../lib/model'
+import { pdfAlsText } from '../lib/pdftext'
+import Segmente from './Segmente'
 
 interface Zeile {
   v: KiPflanze
@@ -29,7 +31,7 @@ const TREFFER_FARBE: Record<string, string> = {
   keiner: 'bg-red-100 text-red-900',
 }
 
-/** KI-Vorschlag: Screenshot eines Plans an Claude schicken und die erkannten Pflanzen übernehmen. */
+/** KI-Vorschlag: Screenshot eines Plans oder eine Liste (Text/PDF) an eine KI geben und die erkannten Pflanzen übernehmen. */
 export default function KiPlan({
   projekt,
   liste,
@@ -55,10 +57,22 @@ export default function KiPlan({
       return 'kopieren'
     }
   })
+  const [quelle, setQuelle] = useState<'plan' | 'liste'>(() => {
+    try {
+      return localStorage.getItem('ki-quelle') === 'liste' ? 'liste' : 'plan'
+    } catch {
+      return 'plan'
+    }
+  })
+  const [listeText, setListeText] = useState('')
+  const [listeInfo, setListeInfo] = useState('')
+  const [liestPdf, setLiestPdf] = useState(false)
+  const listeFeld = useRef<HTMLInputElement>(null)
   const [kiText, setKiText] = useState('')
   const [kopiert, setKopiert] = useState('')
   const [fehler, setFehler] = useState('')
   const [antwort, setAntwort] = useState<KiAntwort>()
+  const [antwortAusListe, setAntwortAusListe] = useState(false)
   const [zeilen, setZeilen] = useState<Zeile[]>([])
   const [meldung, setMeldung] = useState('')
   const abbruch = useRef<AbortController>(undefined)
@@ -72,6 +86,43 @@ export default function KiPlan({
       .then(setStatus)
       .catch(() => setStatus({ aktiv: false, modell: '' }))
   }, [])
+
+  function waehleQuelle(q: 'plan' | 'liste') {
+    setQuelle(q)
+    setFehler('')
+    try {
+      localStorage.setItem('ki-quelle', q)
+    } catch {
+      // egal
+    }
+  }
+
+  /** Liste aus einer Datei: PDF (Text wird im Browser gelesen) oder Textdatei (TXT, CSV). */
+  async function listeLaden(datei: File | null | undefined) {
+    if (!datei) return
+    setFehler('')
+    const name = datei.name || 'Datei'
+    try {
+      if (datei.type === 'application/pdf' || /\.pdf$/i.test(name)) {
+        setLiestPdf(true)
+        const { text, seiten } = await pdfAlsText(datei)
+        setListeText(text)
+        setListeInfo(`${name}, ${seiten} ${seiten === 1 ? 'Seite' : 'Seiten'}`)
+      } else if (datei.type.startsWith('text/') || /\.(txt|csv|tsv|md)$/i.test(name)) {
+        setListeText((await datei.text()).replace(/\t/g, '  |  '))
+        setListeInfo(name)
+      } else if (datei.type.startsWith('image/')) {
+        waehleQuelle('plan')
+        laden(datei)
+      } else {
+        setFehler('Bitte eine PDF- oder Textdatei wählen. Aus Word oder Excel den Text einfach kopieren und ins Feld einfügen.')
+      }
+    } catch (e) {
+      setFehler((e as Error).message || 'Die Datei konnte nicht gelesen werden.')
+    } finally {
+      setLiestPdf(false)
+    }
+  }
 
   async function laden(datei: Blob | null | undefined) {
     if (!datei || !datei.type.startsWith('image/')) {
@@ -92,6 +143,7 @@ export default function KiPlan({
       const item = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith('image/'))
       if (!item) return
       e.preventDefault()
+      setQuelle('plan')
       laden(item.getAsFile())
     }
     window.addEventListener('paste', f)
@@ -99,7 +151,8 @@ export default function KiPlan({
   }, [])
 
   const vorhanden = () => projekt.positionen.map((p) => pflanzen.get(p.plantId)?.vollname).filter((n): n is string => !!n)
-  const prompt = universalPrompt({ hinweis, standort: mitStandort ? standort : undefined, vorhanden: vorhanden() })
+  const mitListe = quelle === 'liste'
+  const prompt = universalPrompt({ hinweis, standort: mitStandort ? standort : undefined, vorhanden: vorhanden(), liste: mitListe ? listeText : undefined })
 
   function waehleModus(m: 'kopieren' | 'api') {
     setModus(m)
@@ -113,6 +166,7 @@ export default function KiPlan({
 
   function zeigen(a: KiAntwort) {
     setAntwort(a)
+    setAntwortAusListe(quelle === 'liste')
     setMeldung('')
     setZeilen(
       a.pflanzen.map((v) => {
@@ -146,7 +200,7 @@ export default function KiPlan({
   }
 
   async function senden() {
-    if (!bild) return
+    if (mitListe ? !listeText.trim() : !bild) return
     setLaeuft(true)
     setFehler('')
     setMeldung('')
@@ -154,8 +208,7 @@ export default function KiPlan({
     try {
       const a = await kiPlanVorschlag(
         {
-          bild: bild.bild,
-          mediaType: bild.mediaType,
+          ...(mitListe ? { liste: listeText } : { bild: bild!.bild, mediaType: bild!.mediaType }),
           hinweis,
           standort: mitStandort ? standort : undefined,
           vorhanden: vorhanden(),
@@ -188,8 +241,12 @@ export default function KiPlan({
   return (
     <section className="space-y-3 karte p-3 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-semibold">KI-Vorschlag aus Plan</h3>
-        
+        <h3 className="font-semibold">KI-Vorschlag</h3>
+        <Segmente
+          werte={[['plan', 'Aus Plan (Bild)'], ['liste', 'Aus Liste (Text oder PDF)']] as const}
+          aktiv={quelle}
+          onWahl={waehleQuelle}
+        />
       </div>
 
       <div className="flex flex-wrap gap-1 text-xs">
@@ -218,6 +275,33 @@ export default function KiPlan({
       )}
 
       <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        {mitListe ? (
+          <div className="flex flex-col gap-1 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="font-medium">1. Liste mit Pflanzennamen und Mengen</span>
+              <button className="knopf ml-auto whitespace-nowrap py-0.5" onClick={() => listeFeld.current?.click()} disabled={liestPdf}>
+                {liestPdf ? 'PDF wird gelesen …' : 'PDF oder Textdatei wählen'}
+              </button>
+              <input ref={listeFeld} type="file" accept=".pdf,application/pdf,.txt,.csv,.tsv,text/plain,text/csv" className="hidden" onChange={(e) => (listeLaden(e.target.files?.[0]), (e.target.value = ''))} />
+            </div>
+            <textarea
+              className="feld min-h-40 flex-1 font-mono text-[11px]"
+              placeholder={'Text hier einfügen oder ein PDF hineinziehen, z. B.\nSalvia nemorosa  22 Stk.\nEchinacea purpurea  309 Stk.\nCarpinus betulus  1631 Stk.'}
+              value={listeText}
+              onChange={(e) => (setListeText(e.target.value), setListeInfo(''))}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                if (!e.dataTransfer.files.length) return
+                e.preventDefault()
+                listeLaden(e.dataTransfer.files[0])
+              }}
+            />
+            <span className="text-stone-500">
+              {listeInfo ? `Eingelesen: ${listeInfo}. ` : ''}
+              {listeText.trim() ? `${listeText.trim().split('\n').filter((z) => z.trim()).length} Zeilen. Du kannst den Text hier noch anpassen.` : 'Das PDF wird nur auf deinem Computer gelesen.'}
+            </span>
+          </div>
+        ) : (
         <div className="flex flex-col gap-1">
           <span className="text-xs font-medium">{modus === 'kopieren' ? '1. Plan (freiwillig, zum Kopieren und als Vorschau)' : '1. Plan'}</span>
           <div
@@ -250,12 +334,13 @@ export default function KiPlan({
             </button>
           )}
         </div>
+        )}
         <div className="flex flex-col gap-2 text-xs">
           <label className="flex flex-1 flex-col">
             {modus === 'kopieren' ? '2. Zusatzinfos (freiwillig, kommen in den Prompt)' : '2. Zusatzinfos (freiwillig)'}
             <textarea
               className="feld min-h-24 flex-1"
-              placeholder="z. B. Massstab 1:100, sonnig und trocken, Farben blau-weiss, nur einheimische Pflanzen, nur das Beet oben links"
+              placeholder={mitListe ? 'z. B. Hecke Carpinus als Sträucher/Hecke, Fläche Staudenbeet 120 m², Bereich «Innenhof»' : 'z. B. Massstab 1:100, sonnig und trocken, Farben blau-weiss, nur einheimische Pflanzen, nur das Beet oben links'}
               value={hinweis}
               onChange={(e) => setHinweis(e.target.value)}
             />
@@ -268,10 +353,12 @@ export default function KiPlan({
           )}
           {modus === 'api' && (
             <>
-              <span className="text-stone-500">Das Bild wird zur Auswertung an Claude (Anthropic) geschickt, das kostet pro Plan einige Rappen.</span>
+              <span className="text-stone-500">
+                {mitListe ? 'Die Liste wird zur Auswertung an Claude (Anthropic) geschickt, das kostet pro Liste etwa einen bis wenige Rappen.' : 'Das Bild wird zur Auswertung an Claude (Anthropic) geschickt, das kostet pro Plan einige Rappen.'}
+              </span>
               <div className="flex items-center gap-2">
-                <button className="knopf-primaer" disabled={!bild || laeuft || !status?.aktiv} onClick={senden}>
-                  {laeuft ? 'Plan wird ausgewertet …' : 'Vorschlag erstellen'}
+                <button className="knopf-primaer" disabled={(mitListe ? !listeText.trim() : !bild) || laeuft || !status?.aktiv} onClick={senden}>
+                  {laeuft ? (mitListe ? 'Liste wird ausgewertet …' : 'Plan wird ausgewertet …') : mitListe ? 'Pflanzenliste erstellen' : 'Vorschlag erstellen'}
                 </button>
                 {laeuft && (
                   <button className="knopf" onClick={() => abbruch.current?.abort()}>
@@ -279,7 +366,7 @@ export default function KiPlan({
                   </button>
                 )}
               </div>
-              {laeuft && <p className="text-stone-500">Das dauert meist 20 bis 90 Sekunden.</p>}
+              {laeuft && <p className="text-stone-500">{mitListe ? 'Das dauert meist 10 bis 60 Sekunden.' : 'Das dauert meist 20 bis 90 Sekunden.'}</p>}
             </>
           )}
         </div>
@@ -289,14 +376,18 @@ export default function KiPlan({
         <div className="grid gap-3 text-xs md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2">
-              <span className="font-medium">3. Prompt kopieren und zusammen mit dem Bild in eine KI geben</span>
-              <button className="knopf-primaer ml-auto whitespace-nowrap py-0.5" onClick={() => kopieren('prompt')}>
+              <span className="font-medium">{mitListe ? '3. Prompt kopieren und in eine KI geben' : '3. Prompt kopieren und zusammen mit dem Bild in eine KI geben'}</span>
+              <button className="knopf-primaer ml-auto whitespace-nowrap py-0.5" disabled={mitListe && !listeText.trim()} onClick={() => kopieren('prompt')}>
                 Prompt kopieren
               </button>
             </div>
             <textarea className="feld h-40 font-mono text-[11px]" readOnly value={prompt} onFocus={(e) => e.target.select()} />
             <span className="text-stone-500">
-              Funktioniert mit KIs, die Bilder lesen können, z. B. Claude, ChatGPT, Gemini oder Copilot. Neuen Chat öffnen, Bild hochladen oder einfügen, Prompt einfügen, senden.
+              {mitListe
+                ? listeText.trim()
+                  ? 'Die Liste steht schon im Prompt, du musst nichts anhängen. Funktioniert mit jeder KI, z. B. Claude, ChatGPT, Gemini oder Copilot: neuen Chat öffnen, Prompt einfügen, senden.'
+                  : 'Zuerst links die Liste einfügen oder ein PDF wählen, dann kommt sie in den Prompt.'
+                : 'Funktioniert mit KIs, die Bilder lesen können, z. B. Claude, ChatGPT, Gemini oder Copilot. Neuen Chat öffnen, Bild hochladen oder einfügen, Prompt einfügen, senden.'}
             </span>
             {kopiert && <span className="text-emerald-800">{kopiert}</span>}
           </div>
@@ -363,7 +454,7 @@ export default function KiPlan({
                           <div className="text-stone-500">
                             {[z.v.deutsch, z.v.kuerzel && `Kürzel ${z.v.kuerzel}`, z.v.bereich].filter(Boolean).join(' · ')}
                           </div>
-                          <span className={`mt-0.5 inline-block rounded px-1 ${z.v.quelle === 'im Plan' ? 'bg-sky-100 text-sky-900' : 'bg-violet-100 text-violet-900'}`}>{z.v.quelle}</span>
+                          <span className={`mt-0.5 inline-block rounded px-1 ${z.v.quelle === 'im Plan' ? 'bg-sky-100 text-sky-900' : 'bg-violet-100 text-violet-900'}`}>{z.v.quelle === 'im Plan' && antwortAusListe ? 'aus der Liste' : z.v.quelle}</span>
                         </td>
                         <td className="p-1">
                           {optionen.length ? (

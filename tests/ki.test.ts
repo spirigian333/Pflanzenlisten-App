@@ -5,6 +5,7 @@ import { antwortLesen, baueNamenIndex, gruppeAusText, normName, universalPrompt,
 import { baueIndex } from '../src/lib/suche'
 import { kosten, KiFehler, planVorschlag, setzeClient } from '../server/ki'
 import { ROH } from './fixtures'
+import { stueckeZuZeilenMitPosition, zeilenAlsText } from '../src/lib/pdfzeilen'
 
 const liste = ROH.map(decodePflanze)
 const alle = new Map(liste.map((p) => [p.id, p]))
@@ -91,5 +92,40 @@ describe('KI-Vorschlag: beliebige KI per Kopieren und Einfügen', () => {
   it('meldet unbrauchbare Antworten', () => {
     expect(() => antwortLesen('Ich kann das Bild leider nicht sehen.')).toThrow(/kein gültiges JSON/)
     expect(() => antwortLesen('{"pflanzen": []}')).toThrow(/keine Pflanzen/)
+  })
+})
+
+describe('KI-Vorschlag aus Liste (Text oder PDF)', () => {
+  const liste = 'Planze  |  Stückzahl\nHemerocallis chicago apache  |  22 stk.\nSalvia nemorosa  |  208 stk.\n\nCarpinus betulus  |  1631 stk.'
+
+  it('Prompt enthält die Liste und die Listen-Anleitung, aber keinen Bild-Hinweis', () => {
+    const t = universalPrompt({ liste, hinweis: 'Bereich Innenhof' })
+    expect(t).toContain('aus einer Liste mit Pflanzennamen und Mengen')
+    expect(t).toContain('Hemerocallis chicago apache  |  22 stk.')
+    expect(t).toContain('Carpinus betulus  |  1631 stk.')
+    expect(t).toContain('Bereich Innenhof')
+    expect(t).not.toContain('Im Anhang ist ein Plan')
+    expect(t).toContain('"Vorschlag" (alles aus der Liste ist "im Plan")')
+  })
+
+  it('Server schickt nur Text mit der Listen-Anleitung', async () => {
+    const aufrufe: any[] = []
+    setzeClient({
+      beta: { messages: { parse: async (p: any) => (aufrufe.push(p), { stop_reason: 'end_turn', parsed_output: { planBeschreibung: 'Liste', massstab: null, pflanzen: [], hinweise: [] }, model: 'claude-opus-5-5', usage: { input_tokens: 1000, output_tokens: 500 } }) } },
+    } as unknown as Anthropic)
+    process.env.ANTHROPIC_API_KEY = 'test'
+    await planVorschlag({ liste })
+    const p = aufrufe[0]
+    expect(p.system).toContain('Liste')
+    expect(p.messages[0].content).toHaveLength(1)
+    expect(p.messages[0].content[0].text).toContain('Salvia nemorosa  |  208 stk.')
+    setzeClient(undefined)
+    delete process.env.ANTHROPIC_API_KEY
+  })
+
+  it('PDF-Zeilen: Spalten mit | und Leerzeile bei grösserem Abstand', () => {
+    const s = (str: string, x: number, y: number) => ({ str, x, y, w: str.length * 5, h: 10 })
+    const z = stueckeZuZeilenMitPosition([s('Salvia nemorosa', 50, 700), s('208 stk.', 250, 700), s('Sedum telephium', 50, 686), s('282 stk.', 250, 686), s('Carpinus betulus', 50, 640), s('1631 stk.', 250, 640)])
+    expect(zeilenAlsText(z)).toBe('Salvia nemorosa  |  208 stk.\nSedum telephium  |  282 stk.\n\nCarpinus betulus  |  1631 stk.')
   })
 })

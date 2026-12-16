@@ -25,6 +25,7 @@ if (existsSync(path.join(ROOT, '.env'))) {
   }
 }
 const { BILD_TYPEN, KI_MODELL, KiFehler, kiAktiv, planVorschlag } = await import('./ki.js')
+const { MAX_LISTE } = await import('../src/lib/ki.js')
 /** true, wenn die App auf Vercel läuft (Dateisystem nur in /tmp beschreibbar und nicht dauerhaft). */
 export const AUF_VERCEL = !!process.env.VERCEL
 const CACHE_ROOT = AUF_VERCEL ? '/tmp/pflanzenliste-cache' : path.join(ROOT, '.cache')
@@ -216,26 +217,26 @@ app.delete('/api/kataloge', async (req, res) => {
   }
 })
 
-// KI-Vorschlag aus Plan-Screenshot (Bild geht an die Claude API von Anthropic)
+// KI-Vorschlag aus Plan-Screenshot oder Liste (Bild bzw. Text geht an die Claude API von Anthropic)
 app.get('/api/ki/status', (_req, res) => {
   res.json({ aktiv: kiAktiv(), modell: KI_MODELL })
 })
 
 app.post('/api/ki/plan', express.json({ limit: '12mb' }), async (req, res) => {
-  const { bild, mediaType, hinweis, standort, vorhanden } = req.body ?? {}
-  if (typeof bild !== 'string' || !bild || !BILD_TYPEN.includes(mediaType)) {
-    res.status(400).json({ fehler: 'Bild fehlt oder Format nicht unterstützt (PNG, JPEG, WebP, GIF).' })
+  const { bild, mediaType, liste, hinweis, standort, vorhanden } = req.body ?? {}
+  const mitListe = typeof liste === 'string' && !!liste.trim()
+  if (!mitListe && (typeof bild !== 'string' || !bild || !BILD_TYPEN.includes(mediaType))) {
+    res.status(400).json({ fehler: 'Bild oder Liste fehlt, oder das Bildformat wird nicht unterstützt (PNG, JPEG, WebP, GIF).' })
     return
   }
-  if (bild.length > 7_000_000) {
+  if (!mitListe && bild.length > 7_000_000) {
     res.status(413).json({ fehler: 'Bild zu gross (höchstens etwa 5 MB).' })
     return
   }
   try {
     res.json(
       await planVorschlag({
-        bild,
-        mediaType,
+        ...(mitListe ? { liste: liste.slice(0, MAX_LISTE) } : { bild, mediaType }),
         hinweis: typeof hinweis === 'string' ? hinweis.slice(0, 4000) : undefined,
         standort: typeof standort === 'string' ? standort.slice(0, 1000) : undefined,
         vorhanden: Array.isArray(vorhanden) ? vorhanden.map(String).slice(0, 200) : undefined,

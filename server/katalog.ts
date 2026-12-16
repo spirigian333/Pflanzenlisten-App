@@ -5,6 +5,7 @@
 import { parse } from 'node-html-parser'
 import { mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { stueckeZuZeilen, type PdfStueck } from '../src/lib/pdfzeilen.js'
 
 const UA = 'Pflanzenliste (lokale Lern-App, einzelne Abfragen)'
 const MAX_BYTES = 40 * 1024 * 1024
@@ -245,38 +246,7 @@ export async function leseXlsx(daten: Buffer): Promise<string[][]> {
   return zeilen
 }
 
-interface PdfStueck {
-  str: string
-  x: number
-  y: number
-  w: number
-  h: number
-}
-
-/** Textstücke einer PDF-Seite zu Zeilen und Zellen zusammensetzen (nach Position auf der Seite). */
-export function stueckeZuZeilen(stuecke: PdfStueck[]): string[][] {
-  const sortiert = stuecke.filter((s) => s.str.trim()).sort((a, b) => b.y - a.y || a.x - b.x)
-  const zeilen: PdfStueck[][] = []
-  for (const s of sortiert) {
-    const z = zeilen.at(-1)
-    const toleranz = Math.max(2, (s.h || 8) * 0.4)
-    if (z && Math.abs(z[0].y - s.y) <= toleranz) z.push(s)
-    else zeilen.push([s])
-  }
-  return zeilen.map((z) => {
-    z.sort((a, b) => a.x - b.x)
-    const zellen: string[] = []
-    let ende = -Infinity
-    for (const s of z) {
-      const luecke = s.x - ende
-      const groesse = s.h || 8
-      if (zellen.length && luecke < groesse * 0.9) zellen[zellen.length - 1] += (luecke > groesse * 0.15 ? ' ' : '') + s.str
-      else zellen.push(s.str)
-      ende = s.x + s.w
-    }
-    return zellen.map((c) => c.replace(/\s+/g, ' ').trim()).filter(Boolean)
-  })
-}
+export { stueckeZuZeilen }
 
 export async function lesePdf(daten: Buffer): Promise<{ zeilen: string[][]; seiten: number }> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
