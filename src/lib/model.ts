@@ -90,7 +90,18 @@ export interface Plan {
   pflanzen: PlanPflanze[]
   raster: number // Fangraster in m
   durchmesser: Record<string, number> // Position → Symboldurchmesser in m (sonst aus Pflanzabstand)
+  unterlageDxf?: DxfUnterlage // Planunterlage aus DXF (Linien und Texte, in m relativ zu «ursprung»)
+  ursprung?: [number, number] // Verschiebung in m: Originalkoordinate = Plan + ursprung (für den DXF-Export)
   hintergrund?: { bild: string; x: number; y: number; breite: number; deckkraft: number; hoeheVerhaeltnis?: number } // Planunterlage (Data-URL), Breite in m
+}
+
+/** Unterlage aus einem DXF. Punkte flach [x0, y0, x1, y1, …] in m, Ebene als Index. */
+export interface DxfUnterlage {
+  name: string
+  deckkraft: number
+  ebenen: { name: string; farbe: string; sichtbar: boolean }[]
+  linien: { e: number; p: number[]; z?: 1 }[]
+  texte: { e: number; x: number; y: number; h: number; t: string; r: number; ah: number; av: number }[]
 }
 
 export interface Beet {

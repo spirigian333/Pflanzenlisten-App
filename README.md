@@ -38,6 +38,10 @@ Dann im Browser <http://localhost:5173> öffnen. Beim ersten Start lädt der lok
 - **Dunkelmodus** (Knopf oben rechts)
 - **Pflanzplan (CAD)**: Beete als Polygon oder Rechteck zeichnen (Längen tippen, 45°-Fang, Raster), Pflanzen einzeln, in Reihen
   oder flächig im Dreiecksverband setzen, Planunterlage laden und einpassen, Rückgängig; Export als DXF (Vectorworks), CSV, SVG
+- **DXF als Unterlage**: ASCII-DXF (bis 20 MB, höchstens 250'000 Punkte) laden, Ebenen und Einheit wählen; Linien, Bögen,
+  Kreise, Splines, Blöcke und Texte werden gezeigt, Eckpunkte gefangen, geschlossene Formen mit «Beet aus DXF» (U) oder
+  «→ Beete» pro Ebene übernommen. Landeskoordinaten (LV95) werden für die App nahe 0/0 verschoben und beim DXF-Export
+  wieder auf die Originallage gesetzt. Schraffuren und Bilder werden übersprungen.
 - **Jahresaspekt**: pro Monat Bilder der Pflanzen, die blühen, fruchten, sich färben oder im Winter Struktur geben
 - **Pflegeplan** aus den iGarten-Pflegehinweisen (Rückschnitt, Teilen, Auslichten, Düngen …), auch als Excel-Blatt
 - **Kostenvergleich** mehrerer Lieferanten mit günstigster Kombination
