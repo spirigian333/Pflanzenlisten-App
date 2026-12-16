@@ -10,6 +10,7 @@ const UA = 'Pflanzenliste (lokale Lern-App, einzelne Abfragen)'
 const MAX_BYTES = 40 * 1024 * 1024
 
 export type DateiTyp = 'pdf' | 'xlsx' | 'csv'
+export type ShopErkannt = ReturnType<typeof import('./shop').erkenneShop>
 
 export interface GefundeneDatei {
   url: string
@@ -316,15 +317,20 @@ export async function leseTabelle(daten: Buffer, typ: DateiTyp): Promise<Tabelle
 }
 
 /** Adresse aus der App: Webseite → Liste gefundener Dateien; Datei → gleich eingelesen. */
-export async function ausWebseite(roh: string): Promise<{ url: string; dateien?: GefundeneDatei[]; tabelle?: Tabelle }> {
+export async function ausWebseite(roh: string): Promise<{ url: string; dateien?: GefundeneDatei[]; tabelle?: Tabelle; shop?: ShopErkannt }> {
   const url = pruefeUrl(roh)
   const r = await hole(url)
   const typ = erkenneTyp(r.daten, r.contentType, r.url.pathname)
   if (typ === 'html') {
-    const dateien = findeDateien(dekodiere(r.daten), r.url)
-    if (!dateien.length)
-      throw new KatalogFehler('Auf dieser Seite wurde kein Link auf eine Preisliste (PDF, Excel, CSV) gefunden. Gib die Adresse der Seite mit der Preisliste an oder lade die Datei von Hand herunter.', 404)
-    return { url: r.url.toString(), dateien }
+    const html = dekodiere(r.daten)
+    const dateien = findeDateien(html, r.url)
+    const shop = (await import('./shop')).erkenneShop(html, r.url)
+    if (!dateien.length && !shop)
+      throw new KatalogFehler(
+        'Auf dieser Seite wurde weder ein Link auf eine Preisliste (PDF, Excel, CSV) noch ein Onlineshop mit lesbaren Preisen gefunden. Gib die Adresse einer Shop-Kategorie (z. B. «Ziergräser») oder der Seite mit der Preisliste an.',
+        404,
+      )
+    return { url: r.url.toString(), dateien: dateien.length ? dateien : undefined, shop }
   }
   if (!typ) throw new KatalogFehler('Diese Adresse liefert weder eine Webseite noch eine PDF-, Excel- oder CSV-Datei.')
   return { url: r.url.toString(), tabelle: await leseTabelle(r.daten, typ) }

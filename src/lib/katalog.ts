@@ -25,8 +25,47 @@ export interface Katalog {
   datei?: string // Adresse oder Name der Preisliste
   stand: string // ISO-Datum des Einlesens
   zuordnung?: SpaltenZuordnung
-  quelle: 'tabelle' | 'ki'
+  quelle: 'tabelle' | 'ki' | 'shop'
+  /** Shop-Leser: eingelesene Kategorien (für «Aktualisieren») */
+  shopKategorien?: string[]
+  /** Shop-Preise waren inkl. MwSt. und wurden mit diesem Satz auf exkl. umgerechnet */
+  mwstAbgezogen?: number
   eintraege: KatalogEintrag[]
+}
+
+export interface ShopProdukt {
+  url: string
+  name: string
+  nameRoh: string
+  angebote: { qualitaet: string; preis: number; waehrung: string }[]
+  inklMwst: boolean
+}
+
+/** Produkte aus dem Shop-Leser in Katalog-Einträge (Preise exkl. MwSt., nur CHF). */
+export function shopZuEintraegen(produkte: ShopProdukt[], mwstProzent: number): { eintraege: KatalogEintrag[]; inklMwst: boolean; andereWaehrung: number } {
+  const eintraege: KatalogEintrag[] = []
+  let inklMwst = false
+  let andereWaehrung = 0
+  for (const p of produkte) {
+    for (const a of p.angebote) {
+      if (a.waehrung && a.waehrung.toUpperCase() !== 'CHF') {
+        andereWaehrung++
+        continue
+      }
+      if (p.inklMwst) inklMwst = true
+      const preis = p.inklMwst ? Math.round((a.preis / (1 + mwstProzent / 100)) * 100) / 100 : a.preis
+      eintraege.push({ name: p.name, qualitaet: a.qualitaet, preisCHF: preis })
+    }
+  }
+  return { eintraege, inklMwst, andereWaehrung }
+}
+
+/** Einträge zusammenführen: gleiche Pflanze und Qualität → neuer Preis gilt. */
+export function eintraegeZusammen(alt: KatalogEintrag[], neu: KatalogEintrag[]): KatalogEintrag[] {
+  const key = (e: KatalogEintrag) => katalogName(e.name) + '|' + e.qualitaet.replace(/\s+/g, '').toUpperCase()
+  const m = new Map(alt.map((e) => [key(e), e]))
+  for (const e of neu) m.set(key(e), e)
+  return [...m.values()]
 }
 
 export interface EingeleseneTabelle {
@@ -239,6 +278,8 @@ function index(k: Katalog): Map<string, KatalogEintrag[]> {
 /** Namen, unter denen eine Pflanze im Katalog stehen kann (aktueller Name, Synonyme mit Sorte). */
 export function suchNamen(p: Pflanze): string[] {
   const namen = [p.vollname]
+  // Kataloge nennen Sorten oft ohne Art, z. B. «Abelia Edward Goucher» für Abelia x grandiflora 'Edward Goucher'
+  if (p.sorte) namen.push(`${p.gattung} ${p.sorte}`)
   for (const s of p.synonyme.slice(0, 4)) namen.push(p.sorte && !/['‘’]/.test(s) ? `${s} ${p.sorte}` : s)
   return [...new Set(namen.map(katalogName))]
 }
@@ -251,11 +292,14 @@ export function findeEintraege(k: Katalog, p: Pflanze): KatalogEintrag[] {
     const l = ix.get(n)
     if (l?.length) return l
   }
+  // Name mit Zusatz in Klammern oder Kleinbuchstaben (z. B. «agg.», «(Gräser)»); ein Zusatz mit
+  // Grossbuchstaben kann eine Sorte sein (oft ohne Anführungszeichen) und gilt nicht als dieselbe Pflanze.
   const out: KatalogEintrag[] = []
   for (const [key, l] of ix) {
-    if (!namen.some((n) => key.startsWith(n + ' '))) continue
-    // Katalog nennt eine Sorte, die gesuchte Pflanze hat keine → andere Pflanze
-    if (!p.sorte && /['‘’"]/.test(l[0].name)) continue
+    const n = namen.find((x) => key.startsWith(x + ' '))
+    if (!n) continue
+    const rest = l[0].name.trim().split(/\s+/).slice(n.split(' ').length).join(' ')
+    if (/['‘’"]/.test(rest) || /^[A-ZÄÖÜ]/.test(rest)) continue
     out.push(...l)
   }
   return out
@@ -326,7 +370,41 @@ export async function loescheKatalog(lieferant: string): Promise<void> {
   melden()
 }
 
-export async function webseiteLesen(url: string): Promise<{ url: string; dateien?: { url: string; text: string; typ: string }[]; tabelle?: EingeleseneTabelle }> {
+export type ShopErkannt = { art: 'produkt'; produkt: ShopProdukt } | { art: 'kategorie'; produkte: number; seiten: number }
+
+export interface ShopStatus {
+  id: string
+  phase: 'kategorien' | 'produkte' | 'fertig' | 'abgebrochen' | 'fehler'
+  seitenGelesen: number
+  seitenGesamt: number
+  produkteGesamt: number
+  produkteGelesen: number
+  ohneDaten: number
+  gefunden: number
+  fehler?: string
+  produkte?: ShopProdukt[]
+}
+
+async function json<T>(r: Response): Promise<T> {
+  const d = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(d.fehler ?? `Fehler ${r.status}`)
+  return d
+}
+
+export async function shopStarten(urls: string[], neu = false): Promise<string> {
+  const d = await json<{ id: string }>(await fetch('/api/shop/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls, neu }) }))
+  return d.id
+}
+
+export async function shopStatus(id: string, mitProdukten = false): Promise<ShopStatus> {
+  return json(await fetch('/api/shop/status?' + new URLSearchParams({ id, mitProdukten: mitProdukten ? '1' : '0' })))
+}
+
+export async function shopAbbrechen(id: string): Promise<void> {
+  await fetch('/api/shop/abbrechen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) })
+}
+
+export async function webseiteLesen(url: string): Promise<{ url: string; dateien?: { url: string; text: string; typ: string }[]; tabelle?: EingeleseneTabelle; shop?: ShopErkannt }> {
   const r = await fetch('/api/katalog/webseite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) })
   const d = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error(d.fehler ?? `Fehler ${r.status}`)

@@ -1,15 +1,20 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Pflanze } from '../lib/igarten'
 import {
   abonniereKataloge,
   alleKataloge,
   dateiLesen,
+  eintraegeZusammen,
   katalogErgebnis,
   katalogFuer,
   kiAntwortLesen,
   kiPrompt,
   loescheKatalog,
   ratenZuordnung,
+  shopAbbrechen,
+  shopStarten,
+  shopStatus,
+  shopZuEintraegen,
   speichereKatalog,
   textStuecke,
   webseiteLesen,
@@ -17,6 +22,8 @@ import {
   type EingeleseneTabelle,
   type Katalog,
   type KatalogEintrag,
+  type ShopErkannt,
+  type ShopStatus,
   type SpaltenZuordnung,
 } from '../lib/katalog'
 import type { Projekt } from '../lib/model'
@@ -56,6 +63,15 @@ export default function PreislisteImport({
   const [kiText, setKiText] = useState('')
   const [kiEintraege, setKiEintraege] = useState<KatalogEintrag[]>([])
   const [kopiert, setKopiert] = useState('')
+  // Shop-Leser
+  const [shop, setShop] = useState<{ url: string; erkannt: ShopErkannt }>()
+  const [shopKategorien, setShopKategorien] = useState<string[]>([])
+  const [shopEintraege, setShopEintraege] = useState<KatalogEintrag[]>([])
+  const [shopInkl, setShopInkl] = useState(false)
+  const [lauf, setLauf] = useState<{ status?: ShopStatus; id: string; aktualisieren?: Katalog }>()
+  const [hinzufuegen, setHinzufuegen] = useState(true)
+  const abfrage = useRef<ReturnType<typeof setInterval>>(undefined)
+  useEffect(() => () => clearInterval(abfrage.current), [])
 
   function neueTabelle(t: EingeleseneTabelle, quelle: string) {
     setTabelle(t)
@@ -70,9 +86,11 @@ export default function PreislisteImport({
     setFehler('')
     setDateien(undefined)
     setTabelle(undefined)
+    setShop(undefined)
     setLaeuft('Webseite wird geladen …')
     try {
       const r = await webseiteLesen(webseite)
+      setShop(r.shop ? { url: r.url, erkannt: r.shop } : undefined)
       if (r.tabelle) neueTabelle(r.tabelle, r.url)
       else setDateien(r.dateien)
     } catch (e) {
@@ -110,12 +128,14 @@ export default function PreislisteImport({
   }
 
   const ausTabelle = useMemo(() => (tabelle && zu ? zeilenZuEintraegen(tabelle.zeilen, zu) : []), [tabelle, zu])
-  const eintraege = modus === 'ki' ? kiEintraege : ausTabelle
+  const quelle: Katalog['quelle'] = modus === 'ki' ? 'ki' : tabelle ? 'tabelle' : shopEintraege.length ? 'shop' : 'tabelle'
+  const eintraege = quelle === 'ki' ? kiEintraege : quelle === 'shop' ? shopEintraege : ausTabelle
+  const bestehend = katalogFuer(lieferant)
   const kiQuelle = tabelle?.text ?? handText
   const stuecke = useMemo(() => (kiQuelle.trim() ? textStuecke(kiQuelle) : []), [kiQuelle])
 
   // Wie viele Pflanzen dieses Projekts sind in der Liste?
-  const probe: Katalog = { lieferant, stand: '', quelle: modus, eintraege }
+  const probe: Katalog = { lieferant, stand: '', quelle, eintraege }
   const projektPflanzen = [...new Set(projekt.positionen.map((p) => p.plantId))].map((id) => pflanzen.get(id)).filter(Boolean) as Pflanze[]
   const treffer = eintraege.length ? projektPflanzen.filter((p) => katalogErgebnis(probe, p).gefunden) : []
 
@@ -124,14 +144,17 @@ export default function PreislisteImport({
     if (!l || !eintraege.length) return
     setFehler('')
     try {
+      const zusammen = hinzufuegen && bestehend
       await speichereKatalog({
         lieferant: l,
-        webseite: webseite.trim() || undefined,
-        datei,
+        webseite: webseite.trim() || bestehend?.webseite || undefined,
+        datei: quelle === 'shop' ? undefined : datei,
         stand: new Date().toISOString(),
-        zuordnung: modus === 'tabelle' ? zu : undefined,
-        quelle: modus,
-        eintraege,
+        zuordnung: quelle === 'tabelle' ? zu : undefined,
+        quelle: zusammen && bestehend.quelle !== quelle ? bestehend.quelle : quelle,
+        shopKategorien: quelle === 'shop' ? [...new Set([...(zusammen ? (bestehend.shopKategorien ?? []) : []), ...shopKategorien])] : zusammen ? bestehend.shopKategorien : undefined,
+        mwstAbgezogen: quelle === 'shop' && shopInkl ? projekt.mwstProzent : zusammen ? bestehend.mwstAbgezogen : undefined,
+        eintraege: zusammen ? eintraegeZusammen(bestehend.eintraege, eintraege) : eintraege,
       })
       setGespeichert(l)
     } catch (e) {
@@ -139,7 +162,48 @@ export default function PreislisteImport({
     }
   }
 
+  /** Shop-Kategorien im Hintergrund lesen und den Fortschritt anzeigen. */
+  async function shopLesen(urls: string[], aktualisierenVon?: Katalog) {
+    setFehler('')
+    try {
+      const id = await shopStarten(urls, !!aktualisierenVon)
+      setLauf({ id, aktualisieren: aktualisierenVon })
+      clearInterval(abfrage.current)
+      abfrage.current = setInterval(async () => {
+        try {
+          const st = await shopStatus(id)
+          setLauf((alt) => (alt?.id === id ? { ...alt, status: st } : alt))
+          if (st.phase === 'fertig' || st.phase === 'abgebrochen' || st.phase === 'fehler') {
+            clearInterval(abfrage.current)
+            if (st.phase === 'fehler') throw new Error(st.fehler ?? 'Fehler beim Lesen des Shops')
+            const voll = await shopStatus(id, true)
+            const { eintraege: neu, inklMwst } = shopZuEintraegen(voll.produkte ?? [], projekt.mwstProzent)
+            if (aktualisierenVon) {
+              if (!neu.length) throw new Error('Im Shop wurden keine Preise mehr gefunden. Bitte neu einlesen.')
+              await speichereKatalog({ ...aktualisierenVon, eintraege: neu, stand: new Date().toISOString(), mwstAbgezogen: inklMwst ? projekt.mwstProzent : undefined })
+              setGespeichert(aktualisierenVon.lieferant)
+            } else {
+              setShopEintraege((alt) => eintraegeZusammen(alt, neu))
+              setShopInkl((alt) => alt || inklMwst)
+              setShopKategorien((alt) => [...new Set([...alt, ...urls])])
+              setModus('tabelle')
+              if (!neu.length) setFehler(`Auf ${voll.produkteGelesen} Produktseiten wurden keine lesbaren Preise gefunden.`)
+            }
+            setLauf(undefined)
+          }
+        } catch (e) {
+          clearInterval(abfrage.current)
+          setFehler((e as Error).message)
+          setLauf(undefined)
+        }
+      }, 1500)
+    } catch (e) {
+      setFehler((e as Error).message)
+    }
+  }
+
   async function aktualisieren(k: Katalog) {
+    if (k.quelle === 'shop' && k.shopKategorien?.length) return shopLesen(k.shopKategorien, k)
     if (!k.datei || !/^https?:/.test(k.datei) || !k.zuordnung) return
     setFehler('')
     setLaeuft(`Preisliste von ${k.lieferant} wird neu geladen …`)
@@ -202,7 +266,7 @@ export default function PreislisteImport({
       <div>
         <h3 className="font-semibold">Preisliste einer Baumschule einlesen</h3>
         <p className="text-xs text-stone-500">
-          Webseite der Baumschule eingeben: Die App sucht dort nach der Preisliste (PDF, Excel oder CSV), liest sie ein und speichert sie auf diesem Computer. Danach kommen die
+          Webseite der Baumschule eingeben: Die App sucht dort nach der Preisliste (PDF, Excel oder CSV) oder liest die Preise aus dem Onlineshop (Adresse einer Shop-Kategorie) und speichert sie auf diesem Computer. Danach kommen die
           Preise für diesen Lieferanten automatisch in die Liste. Abgerufen wird nur die Adresse, die du eingibst.
         </p>
       </div>
@@ -216,6 +280,8 @@ export default function PreislisteImport({
               <span className="text-stone-500">
                 {k.eintraege.length.toLocaleString('de-CH')} Preise · Stand {new Date(k.stand).toLocaleDateString('de-CH')}
                 {k.quelle === 'ki' && ' · mit KI-Hilfe'}
+                {k.quelle === 'shop' && ` · aus dem Onlineshop (${k.shopKategorien?.length ?? 0} ${k.shopKategorien?.length === 1 ? 'Kategorie' : 'Kategorien'})`}
+                {k.mwstAbgezogen !== undefined && ` · inkl. MwSt. auf exkl. umgerechnet`}
               </span>
               {k.datei && /^https?:/.test(k.datei) && (
                 <a className="text-stone-500 underline" href={k.datei} target="_blank" rel="noreferrer">
@@ -226,8 +292,13 @@ export default function PreislisteImport({
                 <button className="knopf py-0.5" onClick={() => onLieferantFuerAlle(k.lieferant)} disabled={!projekt.positionen.length}>
                   Für alle Pflanzen
                 </button>
-                {k.zuordnung && k.datei && /^https?:/.test(k.datei) && (
-                  <button className="knopf py-0.5" onClick={() => aktualisieren(k)} disabled={!!laeuft} title="Dieselbe Datei neu laden, z. B. für die neue Jahresliste">
+                {((k.zuordnung && k.datei && /^https?:/.test(k.datei)) || (k.quelle === 'shop' && k.shopKategorien?.length)) && (
+                  <button
+                    className="knopf py-0.5"
+                    onClick={() => aktualisieren(k)}
+                    disabled={!!laeuft || !!lauf}
+                    title={k.quelle === 'shop' ? 'Alle eingelesenen Shop-Kategorien neu lesen' : 'Dieselbe Datei neu laden, z. B. für die neue Jahresliste'}
+                  >
                     Aktualisieren
                   </button>
                 )}
@@ -259,7 +330,7 @@ export default function PreislisteImport({
           <input
             className="feld w-full"
             type="url"
-            placeholder="https://www.baumschule.ch/preisliste"
+            placeholder="https://www.baumschule.ch/preisliste oder /shop/stauden/"
             value={webseite}
             onChange={(e) => setWebseite(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && webseite.trim() && suchen()}
@@ -289,6 +360,72 @@ export default function PreislisteImport({
               auslesen.
             </div>
           )}
+        </div>
+      )}
+
+      {shop && !tabelle && (
+        <div className="getoent space-y-2 rounded-lg p-2 text-xs">
+          {shop.erkannt.art === 'kategorie' ? (
+            <>
+              <div>
+                <span className="font-medium">Onlineshop erkannt.</span> Diese Kategorie hat {shop.erkannt.seiten > 1 ? `${shop.erkannt.seiten} Seiten mit je etwa ${shop.erkannt.produkte}` : shop.erkannt.produkte}{' '}
+                Produkten. Die App blättert die Seiten durch und liest jede Produktseite (1 Seite pro Sekunde, Dauer{' '}
+                {(() => {
+                  const min = Math.round((shop.erkannt.seiten * (shop.erkannt.produkte + 1)) / 60)
+                  return min <= 1 ? 'etwa 1 Minute' : `etwa ${min} Minuten`
+                })()}
+                ). Bereits gelesene Produkte kommen aus dem Zwischenspeicher.
+              </div>
+              <button className="knopf-primaer" onClick={() => shopLesen([shop.url])} disabled={!!lauf}>
+                Kategorie einlesen
+              </button>
+            </>
+          ) : (
+            <>
+              <div>
+                <span className="font-medium">Produktseite erkannt:</span> {shop.erkannt.produkt.name} –{' '}
+                {shop.erkannt.produkt.angebote.map((a) => `${a.qualitaet || 'ohne Grösse'} ${a.waehrung} ${a.preis.toFixed(2)}`).join(', ')}
+                {shop.erkannt.produkt.inklMwst && ' (inkl. MwSt.)'}
+              </div>
+              <div className="text-stone-500">Für ein ganzes Sortiment gib die Adresse einer Kategorie ein, z. B. «Ziergräser» oder «Laubgehölze».</div>
+              <button
+                className="knopf"
+                onClick={() => {
+                  const { eintraege: neu, inklMwst } = shopZuEintraegen([(shop.erkannt as { produkt: import('../lib/katalog').ShopProdukt }).produkt], projekt.mwstProzent)
+                  setShopEintraege((alt) => eintraegeZusammen(alt, neu))
+                  setShopInkl((alt) => alt || inklMwst)
+                  setShopKategorien((alt) => [...new Set([...alt, shop.url])])
+                }}
+              >
+                Diese Pflanze übernehmen
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {lauf && (
+        <div className="space-y-1 text-xs">
+          <div className="flex items-center gap-2">
+            <span>
+              {lauf.aktualisieren ? `${lauf.aktualisieren.lieferant}: ` : ''}
+              {!lauf.status || lauf.status.phase === 'kategorien'
+                ? `Kategorieseiten werden durchgeblättert (${lauf.status?.seitenGelesen ?? 0} von ${lauf.status?.seitenGesamt ?? '…'}) …`
+                : `Produktseiten ${lauf.status.produkteGelesen} von ${lauf.status.produkteGesamt} gelesen, ${lauf.status.gefunden} mit Preis …`}
+            </span>
+            <button className="knopf ml-auto py-0.5" onClick={() => shopAbbrechen(lauf.id)}>
+              Abbrechen
+            </button>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded bg-stone-200">
+            <div
+              className="h-full bg-emerald-600 transition-all"
+              style={{
+                width: `${lauf.status?.phase === 'produkte' && lauf.status.produkteGesamt ? Math.round((lauf.status.produkteGelesen / lauf.status.produkteGesamt) * 100) : 2}%`,
+              }}
+            />
+          </div>
+          <div className="text-stone-500">Du kannst in der Zwischenzeit weiterarbeiten, das Fenster aber nicht schliessen.</div>
         </div>
       )}
 
@@ -464,7 +601,17 @@ export default function PreislisteImport({
               </tbody>
             </table>
           </div>
+          {quelle === 'shop' && shopInkl && (
+            <p className="text-xs text-stone-500">Die Shop-Preise sind Endkundenpreise inkl. MwSt. und wurden mit {projekt.mwstProzent} % auf exkl. MwSt. umgerechnet.</p>
+          )}
+          {quelle === 'shop' && <p className="text-xs text-stone-500">Weitere Kategorie dazunehmen: oben eine andere Kategorie-Adresse eingeben und einlesen.</p>}
           <div className="flex flex-wrap items-center gap-2">
+            {bestehend && (
+              <label className="flex items-center gap-1 text-xs">
+                <input type="checkbox" checked={hinzufuegen} onChange={(e) => setHinzufuegen(e.target.checked)} />
+                zur bestehenden Preisliste von {bestehend.lieferant} hinzufügen ({bestehend.eintraege.length} Preise)
+              </label>
+            )}
             <button className="knopf-primaer" onClick={speichern} disabled={!lieferant.trim()}>
               Als Preisliste von {lieferant.trim() || '…'} speichern
             </button>

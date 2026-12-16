@@ -164,7 +164,8 @@ describe('Pflanzen im Katalog finden', () => {
     eintraege: [
       { name: "Calamagrostis x acutiflora 'Karl Foerster'", qualitaet: 'C3', preisCHF: 14.8 },
       { name: "Calamagrostis x acutiflora 'Karl Foerster'", qualitaet: 'P11', preisCHF: 8.2 },
-      { name: 'Nepeta faassenii Katzenminze', qualitaet: 'P9', preisCHF: 5.4 },
+      { name: 'Nepeta faassenii (Katzenminze)', qualitaet: 'P9', preisCHF: 5.4 },
+      { name: 'Geranium macrorrhizum Spessart', qualitaet: 'C2', preisCHF: 9.9 },
       { name: "Geranium macrorrhizum 'Spessart'", qualitaet: 'P9', preisCHF: 6.1 },
     ],
   }
