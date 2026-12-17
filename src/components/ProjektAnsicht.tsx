@@ -28,12 +28,14 @@ import Vorlagen from './Vorlagen'
 import Liste from './Liste'
 import Suche from './Suche'
 import Segmente from './Segmente'
+import Vectorworks from './Vectorworks'
 import { usePreise } from './usePreise'
 
-type Tab = 'liste' | 'plan' | 'aspekt' | 'pflege' | 'kosten' | 'oeko'
+type Tab = 'liste' | 'plan' | 'vw' | 'aspekt' | 'pflege' | 'kosten' | 'oeko'
 const TABS: [Tab, string][] = [
   ['liste', 'Liste'],
   ['plan', 'Pflanzplan (CAD)'],
+  ['vw', 'Vectorworks'],
   ['aspekt', 'Jahresaspekt'],
   ['pflege', 'Pflegeplan'],
   ['kosten', 'Kostenvergleich'],
@@ -466,6 +468,7 @@ export default function ProjektAnsicht({
         {tab === 'pflege' && <Pflegeplan projekt={projekt} pflanzen={daten.pflanzen} />}
         {tab === 'kosten' && <Kostenvergleich projekt={projekt} pflanzen={daten.pflanzen} preise={preise} onProjekt={setProjekt} />}
         {tab === 'oeko' && <OekowertAnsicht projekt={projekt} pflanzen={daten.pflanzen} />}
+        {tab === 'vw' && <Vectorworks projekt={projekt} pflanzen={daten.pflanzen} onProjekt={setProjekt} />}
         {tab === 'plan' && <Pflanzplan projekt={projekt} pflanzen={daten.pflanzen} onProjekt={setProjekt} />}
         </div>
       </main>

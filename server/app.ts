@@ -247,4 +247,101 @@ app.post('/api/ki/plan', express.json({ limit: '12mb' }), async (req, res) => {
   }
 })
 
+// Vectorworks: Paket (Scripts) in den App-Ordner «vectorworks» schreiben, direkt an Vectorworks senden
+// (über die Brücke des lokalen Vectorworks-MCP, ohne es zu verändern) und gezählte Mengen lesen.
+// Nur lokal: Vectorworks und die Scripts laufen auf demselben Rechner wie die App.
+const VW_ROOT = path.join(ROOT, 'vectorworks')
+type VwPaket = import('../src/lib/vectorworks.js').VwPaket
+const { vwOrdnerName, vwScriptEinfuegen, vwScriptMengen, leseVwMengen } = await import('../src/lib/vectorworks.js')
+const { brueckeStatus, fuehreAus, bericht, fehlerAus, BrueckenFehler } = await import('./vectorworks.js')
+
+function nurLokal(res: express.Response): boolean {
+  if (!AUF_VERCEL) return false
+  res.status(501).json({ fehler: 'Nur in der lokalen App: die Online-Version kann nicht mit Vectorworks auf deinem Laptop sprechen.' })
+  return true
+}
+
+async function schreibePaket(roh: unknown) {
+  const paket = roh as VwPaket
+  if (paket?.format !== 'pflanzenliste-vectorworks' || !Array.isArray(paket.zeilen)) throw new BrueckenFehler('Ungültiges Vectorworks-Paket.', 400)
+  const ordner = path.join(VW_ROOT, vwOrdnerName(paket.projekt ?? {}))
+  const dateien = {
+    paket: path.join(ordner, 'paket.json'),
+    einfuegen: path.join(ordner, 'einfuegen.py'),
+    mengen: path.join(ordner, 'mengen_zaehlen.py'),
+    ergebnis: path.join(ordner, 'mengen.json'),
+  }
+  await mkdir(ordner, { recursive: true })
+  const mitZiel = { ...paket, mengenDatei: dateien.ergebnis }
+  const scripts = { einfuegen: vwScriptEinfuegen(mitZiel), mengen: vwScriptMengen(mitZiel) }
+  await writeFile(dateien.paket, JSON.stringify(mitZiel, null, 1), 'utf8')
+  await writeFile(dateien.einfuegen, scripts.einfuegen, 'utf8')
+  await writeFile(dateien.mengen, scripts.mengen, 'utf8')
+  return { ordner, dateien, scripts }
+}
+
+async function leseMengen(projektName: string) {
+  const datei = path.join(VW_ROOT, vwOrdnerName({ name: projektName }), 'mengen.json')
+  const text = await readFile(datei, 'utf8')
+  const s = await stat(datei)
+  return { datei, geaendert: s.mtime.toISOString(), mengen: leseVwMengen(text) }
+}
+
+function vwFehler(res: express.Response, e: unknown) {
+  res.status(e instanceof BrueckenFehler ? e.status : 500).json({ fehler: (e as Error).message })
+}
+
+app.get('/api/vectorworks/status', async (_req, res) => {
+  if (nurLokal(res)) return
+  res.json(await brueckeStatus())
+})
+
+app.post('/api/vectorworks/paket', express.json({ limit: '20mb' }), async (req, res) => {
+  if (nurLokal(res)) return
+  try {
+    const { ordner, dateien } = await schreibePaket(req.body?.paket)
+    res.json({ ordner, dateien })
+  } catch (e) {
+    vwFehler(res, e)
+  }
+})
+
+/** Paket schreiben und sofort in Vectorworks ausführen: was = 'einfuegen' oder 'mengen'. */
+app.post('/api/vectorworks/senden', express.json({ limit: '20mb' }), async (req, res) => {
+  if (nurLokal(res)) return
+  const was = req.body?.was === 'mengen' ? 'mengen' : 'einfuegen'
+  try {
+    const { dateien, scripts } = await schreibePaket(req.body?.paket)
+    const antwort = await fuehreAus(scripts[was])
+    const fehler = fehlerAus(antwort)
+    if (fehler) throw new BrueckenFehler(`Vectorworks meldet: ${fehler}`, 502)
+    const b = bericht(antwort)
+    if (was === 'mengen') {
+      // Das Script schreibt mengen.json; falls das nicht ging, das Ergebnis aus der Antwort nehmen
+      let m
+      try {
+        m = await leseMengen(req.body.paket.projekt?.name ?? '')
+      } catch {
+        if (!b) throw new BrueckenFehler('Vectorworks hat keine Mengen geliefert.', 502)
+        m = { datei: dateien.ergebnis, geaendert: new Date().toISOString(), mengen: leseVwMengen(JSON.stringify(b)) }
+      }
+      res.json({ dateien, ...m })
+    } else {
+      res.json({ dateien, bericht: b ?? antwort })
+    }
+  } catch (e) {
+    vwFehler(res, e)
+  }
+})
+
+app.get('/api/vectorworks/mengen', async (req, res) => {
+  if (nurLokal(res)) return
+  try {
+    res.json(await leseMengen(String(req.query.projekt ?? '')))
+  } catch (e) {
+    const fehlt = (e as NodeJS.ErrnoException).code === 'ENOENT'
+    res.status(fehlt ? 404 : 400).json({ fehler: fehlt ? 'Noch keine Mengen aus Vectorworks. Führe zuerst in Vectorworks «Mengen an App» aus.' : (e as Error).message })
+  }
+})
+
 export default app
