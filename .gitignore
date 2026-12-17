@@ -7,3 +7,4 @@ dist
 .env.*
 !.env.beispiel
 /vectorworks/
+__pycache__/
