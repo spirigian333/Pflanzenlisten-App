@@ -75,6 +75,15 @@ ein monatliches Ausgabenlimit gesetzt werden. Das Bild wird zur Auswertung an An
 
 Geplant: Import von Preislisten und Whitelist, Plausibilitätsprüfung, PDF.
 
+## Vectorworks
+
+Reiter **Vectorworks** im Projekt:
+
+- **In Vectorworks einfügen**: legt im aktiven Dokument pro Pflanze ein Symbol «Pfl_Kürzel» an (Kreis in Blütenfarbe mit Kürzel; bestehende Symbole bleiben unverändert), zeichnet eine Legende (Ebene «Legende (App)») und erstellt das Arbeitsblatt «Pflanzenliste (App)». Dessen Spalte «Anzahl Plan» zählt mit `=COUNT((S='Pfl_…'))` live, wie viele Symbole im Plan stehen. Beete und Pflanzen aus dem Pflanzplan der App kommen beim ersten Mal auf die Ebenen «Beete (App)» und «Pflanzen (App)».
+- **Mengen aus Vectorworks aktualisieren**: zählt die Symbole pro Kürzel und zeigt alte und neue Mengen; «Übernehmen» setzt sie als Stückzahl.
+
+Die direkte Verbindung nutzt die Brücke eines lokal installierten Vectorworks-MCP (Palette «VWX Bridge», Ordner `%APPDATA%\Nemetschek\Vectorworks\<Jahr>\Plug-ins\VW-MCP\ipc`). Die App legt dort nur Aufträge ab, wie der MCP-Server selbst, und ändert am MCP nichts. Ohne Brücke: «Scripts im App-Ordner speichern» schreibt `vectorworks\<Projekt>\einfuegen.py` und `mengen_zaehlen.py`; die App zeigt einen Text, den man Claude (mit Vectorworks-MCP) gibt, oder man führt das Script im Script-Editor von Vectorworks aus.
+
 ## Daten und Rechtliches
 
 - Pflanzendaten: [iGarten](https://www.igarten.ch). Die Daten werden nur zur Laufzeit geladen und lokal zwischengespeichert,
